@@ -1,63 +1,120 @@
-# poker-server
+# Poker Server
 
-This project uses Quarkus, the Supersonic Subatomic Java Framework.
+Online multiplayer Texas Hold'em — cash game style with configurable blinds and starting chips.
 
-If you want to learn more about Quarkus, please visit its website: <https://quarkus.io/>.
+**Current phase**: Phase 1b — WebSocket + React UI (in-memory, no persistence).
 
-## Running the application in dev mode
+---
 
-You can run your application in dev mode that enables live coding using:
+## Tech stack
 
-```shell script
-./mvnw quarkus:dev
+| Layer | Technology |
+|-------|-----------|
+| Backend | Java 25, Quarkus 3.x (WebSockets Next + REST Jackson) |
+| Frontend | React 18, TypeScript, Vite |
+| Testing | JUnit 5 + AssertJ |
+| Persistence | In-memory (Phase 1b) — SQLite → Aurora PostgreSQL in later phases |
+
+---
+
+## Running locally
+
+You need two terminals.
+
+### Prerequisites
+
+- Java 25 JDK (e.g. `C:/Program Files/Java/jdk-25`)
+- Node.js 18+ with npm
+
+### Terminal 1 — backend
+
+```bash
+JAVA_HOME="C:/Program Files/Java/jdk-25" ./mvnw quarkus:dev
 ```
 
-> **_NOTE:_**  Quarkus now ships with a Dev UI, which is available in dev mode only at <http://localhost:8080/q/dev/>.
+Quarkus starts on **http://localhost:8080** with live reload enabled.
 
-## Packaging and running the application
+### Terminal 2 — frontend
 
-The application can be packaged using:
-
-```shell script
-./mvnw package
+```bash
+cd frontend
+npm install      # first time only
+npm run dev
 ```
 
-It produces the `quarkus-run.jar` file in the `target/quarkus-app/` directory.
-Be aware that it’s not an _über-jar_ as the dependencies are copied into the `target/quarkus-app/lib/` directory.
+Vite starts on **http://localhost:5173** and proxies `/api/*` and `/ws/*` to Quarkus.
 
-The application is now runnable using `java -jar target/quarkus-app/quarkus-run.jar`.
+**Open http://localhost:5173 in your browser.**
 
-If you want to build an _über-jar_, execute the following command:
+---
 
-```shell script
-./mvnw package -Dquarkus.package.jar.type=uber-jar
+## Playing a game
+
+1. Open **http://localhost:5173** in two or more browser tabs (or different browsers).
+2. In the first tab, enter a name and click **Create new game** — note the 6-character room code.
+3. In the other tabs, enter a different name, paste the room code, and click **Join**.
+4. Once at least 2 players are in the waiting room, the host clicks **Start game**.
+5. Play Texas Hold'em — each player sees only their own hole cards until showdown.
+
+---
+
+## Other commands
+
+```bash
+# Backend
+JAVA_HOME="C:/Program Files/Java/jdk-25" ./mvnw clean compile   # compile only
+JAVA_HOME="C:/Program Files/Java/jdk-25" ./mvnw test            # run backend tests (82 tests)
+
+# Frontend
+cd frontend && npm run build    # production build
 ```
 
-The application, packaged as an _über-jar_, is now runnable using `java -jar target/*-runner.jar`.
+---
 
-## Creating a native executable
+## Project structure
 
-You can create a native executable using:
-
-```shell script
-./mvnw package -Dnative
+```
+poker-server/
+├── src/main/java/com/poker/
+│   ├── engine/          # Pure game engine (zero framework dependencies)
+│   │   ├── card/        #   Card, Deck, Rank, Suit
+│   │   ├── eval/        #   HandEvaluator, HandResult, HandRank
+│   │   └── game/        #   GameSession, BettingRound, Pot, Player, …
+│   └── server/          # Quarkus server layer
+│       ├── ws/          #   WebSocket endpoint + message protocol
+│       ├── room/        #   GameRoom, RoomManager
+│       └── rest/        #   LobbyResource (REST API)
+├── src/test/java/       # JUnit 5 backend tests
+├── frontend/            # React + Vite SPA
+│   └── src/
+│       ├── components/  #   Lobby, PokerTable, PlayerSeat, CardDisplay, …
+│       ├── hooks/       #   useWebSocket
+│       └── types/       #   game.ts (shared TypeScript types)
+├── pom.xml
+└── CLAUDE.md            # AI assistant project instructions
 ```
 
-Or, if you don't have GraalVM installed, you can run the native executable build in a container using:
+---
 
-```shell script
-./mvnw package -Dnative -Dquarkus.native.container-build=true
+## WebSocket protocol
+
+All messages are JSON over `ws://localhost:5173/ws/game/{roomId}/{playerName}`.
+
+**Client → server**
+```json
+{ "type": "START_HAND" }
+{ "type": "ACTION", "action": "FOLD" }
+{ "type": "ACTION", "action": "RAISE", "amount": 40 }
+{ "type": "ACTION", "action": "CALL" }
+{ "type": "ACTION", "action": "CHECK" }
+{ "type": "ACTION", "action": "ALL_IN" }
 ```
 
-You can then execute your native executable with: `./target/poker-server-1.0.0-SNAPSHOT-runner`
-
-If you want to learn more about building native executables, please consult <https://quarkus.io/guides/maven-tooling>.
-
-## Related Guides
-
-- REST ([guide](https://quarkus.io/guides/rest)): A Jakarta REST implementation utilizing build time processing and Vert.x. This extension is not compatible with the quarkus-resteasy extension, or any of the extensions that depend on it.
-- Flyway ([guide](https://quarkus.io/guides/flyway)): Handle your database schema migrations
-- WebSockets Next ([guide](https://quarkus.io/guides/websockets-next-reference)): Implementation of the WebSocket API with enhanced efficiency and usability
-- REST Jackson ([guide](https://quarkus.io/guides/rest#json-serialisation)): Jackson serialization support for Quarkus REST. This extension is not compatible with the quarkus-resteasy extension, or any of the extensions that depend on it
-- Hibernate ORM with Panache ([guide](https://quarkus.io/guides/hibernate-orm-panache)): Simplify your persistence code for Hibernate ORM via the active record or the repository pattern
-- JDBC Driver - PostgreSQL ([guide](https://quarkus.io/guides/datasource)): Connect to the PostgreSQL database via JDBC
+**Server → client**
+```json
+{ "type": "GAME_STATE",    "state": { … } }
+{ "type": "HAND_RESULT",   "winners": ["Alice"], "hands": { "Alice": "FLUSH" } }
+{ "type": "PLAYER_JOINED", "playerName": "Bob", "seatNumber": 1 }
+{ "type": "PLAYER_LEFT",   "playerName": "Bob" }
+{ "type": "ERROR",         "message": "Not your turn" }
+```

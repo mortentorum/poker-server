@@ -1,0 +1,56 @@
+.action-panel {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 16px;
+  background: rgba(0, 0, 0, 0.6);
+  border-top: 1px solid #333;
+  flex-wrap: wrap;
+}
+
+.action-panel--waiting {
+  color: #aaa;
+  font-size: 0.95rem;
+  font-style: italic;
+}
+
+.action-btn {
+  padding: 10px 22px;
+  border: none;
+  border-radius: 6px;
+  font-size: 0.95rem;
+  font-weight: bold;
+  cursor: pointer;
+  transition: filter 0.15s;
+}
+
+.action-btn:hover {
+  filter: brightness(1.15);
+}
+
+.action-btn--fold {
+  background: #8b1a1a;
+  color: #fff;
+}
+
+.action-btn--check {
+  background: #444;
+  color: #ddd;
+}
+
+.action-btn--call {
+  background: #1a6b2e;
+  color: #fff;
+}
+
+.action-btn--raise {
+  background: #b5760a;
+  color: #fff;
+}
+
+.action-btn--allin {
+  background: #7b1fa2;
+  color: #fff;
+  letter-spacing: 0.03em;
+}

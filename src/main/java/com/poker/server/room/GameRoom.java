@@ -1,0 +1,360 @@
+package com.poker.server.room;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.poker.engine.eval.HandEvaluator;
+import com.poker.engine.eval.HandResult;
+import com.poker.engine.game.*;
+import com.poker.server.ws.GameStateDto;
+import com.poker.server.ws.OutboundMessage;
+import io.quarkus.websockets.next.OpenConnections;
+import io.quarkus.websockets.next.WebSocketConnection;
+import org.jboss.logging.Logger;
+
+import java.util.*;
+
+/**
+ * A single poker room: wraps a {@link GameSession} and manages WebSocket
+ * connections for all players.
+ *
+ * <p>Connections are tracked by <em>connection ID</em> (a stable string from
+ * {@link WebSocketConnection#id()}) rather than the CDI proxy object.  All
+ * outbound sends go through {@link OpenConnections} which holds the actual
+ * (non-proxy) connection instances, so messages always reach the right socket
+ * regardless of which connection's CDI scope is currently active.
+ *
+ * <p>All mutations are {@code synchronized} on {@code this}.
+ */
+public class GameRoom {
+
+    private static final Logger LOG = Logger.getLogger(GameRoom.class);
+
+    private final String roomId;
+    private final GameConfig config;
+    private final GameVariant variant;
+    private final String hostPlayerId;
+    private final ObjectMapper objectMapper;
+    private final OpenConnections openConnections;
+
+    /** All players who have ever joined this room (join order = seat order). */
+    private final List<Player> players = new ArrayList<>();
+
+    /** Maps player ID → WebSocket connection ID. */
+    private final Map<String, String> playerToConnId = new LinkedHashMap<>();
+
+    /** Active game session — null until the first hand starts. */
+    private GameSession session;
+
+    // ── Constructor ───────────────────────────────────────────────────────────
+
+    public GameRoom(String roomId, GameConfig config, GameVariant variant,
+                    String hostPlayerId, ObjectMapper objectMapper,
+                    OpenConnections openConnections) {
+        this.roomId          = roomId;
+        this.config          = config;
+        this.variant         = variant;
+        this.hostPlayerId    = hostPlayerId;
+        this.objectMapper    = objectMapper;
+        this.openConnections = openConnections;
+    }
+
+    // ── Public API ────────────────────────────────────────────────────────────
+
+    /**
+     * Registers a player's connection.  Broadcasts {@code PLAYER_JOINED} to
+     * every <em>already-connected</em> player (not to the new player — their
+     * connection may not yet be fully open).
+     *
+     * @return the player's seat number (0-based)
+     */
+    public synchronized int addPlayer(String playerId, String playerName,
+                                      String connectionId) {
+        if (playerToConnId.containsKey(playerId)) {
+            // Reconnect — update connection ID only
+            playerToConnId.put(playerId, connectionId);
+            return seatOf(playerId);
+        }
+
+        Player player = new Player(playerId, playerName, config.startingChips());
+        players.add(player);
+        playerToConnId.put(playerId, connectionId);
+        int seatNumber = players.size() - 1;
+
+        // Broadcast to everyone who was already connected (all entries except
+        // the one we just added)
+        broadcastExcluding(
+                new OutboundMessage.PlayerJoined(playerName, seatNumber),
+                playerId);
+
+        return seatNumber;
+    }
+
+    /**
+     * Removes a player and folds them if a hand is in progress.
+     */
+    public synchronized void removePlayer(String playerId) {
+        String connId = playerToConnId.remove(playerId);
+        if (connId == null) return;
+
+        Player player = findPlayerById(playerId);
+        if (player == null) return;
+
+        String playerName = player.getName();
+
+        if (session != null && isHandInProgress()) {
+            GameStateView view = session.getStateView(playerId);
+            if (playerId.equals(view.currentPlayerId())
+                    && view.validActions().contains(PlayerAction.FOLD)) {
+                try {
+                    session.handleAction(playerId, PlayerAction.FOLD);
+                } catch (Exception e) {
+                    LOG.warnf("Could not fold disconnected player %s: %s",
+                            playerId, e.getMessage());
+                }
+            }
+        }
+
+        broadcast(new OutboundMessage.PlayerLeft(playerName));
+        broadcastState();
+    }
+
+    /** Returns true when no players are currently connected. */
+    public synchronized boolean isEmpty() {
+        return playerToConnId.isEmpty();
+    }
+
+    /**
+     * Processes a player action and broadcasts the updated state.
+     */
+    public synchronized void handleAction(String playerId, PlayerAction action) {
+        if (session == null || !isHandInProgress()) {
+            sendError(playerId, "No hand in progress");
+            return;
+        }
+
+        Map<String, Integer> chipsBefore = chipSnapshot();
+
+        try {
+            session.handleAction(playerId, action);
+        } catch (IllegalStateException e) {
+            sendError(playerId, e.getMessage());
+            return;
+        }
+
+        if (session.getCurrentStage() == GameStage.SHOWDOWN) {
+            broadcastHandResult(chipsBefore);
+        }
+
+        broadcastState();
+    }
+
+    /**
+     * Starts a new hand.  Only the host may trigger this.
+     */
+    public synchronized void startHand(String requesterId) {
+        if (!requesterId.equals(hostPlayerId)) {
+            sendError(requesterId, "Only the host can start a hand");
+            return;
+        }
+        if (isHandInProgress()) {
+            sendError(requesterId, "A hand is already in progress");
+            return;
+        }
+
+        List<Player> active = players.stream()
+                .filter(p -> p.getChips() > 0)
+                .toList();
+
+        if (active.size() < 2) {
+            sendError(requesterId, "Need at least 2 players with chips to start a hand");
+            return;
+        }
+
+        session = new GameSession(variant, config, active);
+
+        try {
+            session.startHand();
+        } catch (Exception e) {
+            sendError(requesterId, "Failed to start hand: " + e.getMessage());
+            session = null;
+            return;
+        }
+
+        broadcastState();
+    }
+
+    /**
+     * Sends the personalised current game state to every connected player who
+     * is part of the active session.
+     */
+    public synchronized void broadcastState() {
+        if (session == null) return;
+
+        Set<String> sessionIds = new HashSet<>();
+        for (Player p : session.getPlayers()) sessionIds.add(p.getId());
+
+        for (Map.Entry<String, String> entry : playerToConnId.entrySet()) {
+            String pid   = entry.getKey();
+            String connId = entry.getValue();
+            if (sessionIds.contains(pid)) {
+                GameStateView view = session.getStateView(pid);
+                sendTo(connId, new OutboundMessage.GameState(GameStateDto.from(view)));
+            }
+        }
+    }
+
+    /**
+     * Returns the sequence of messages that should be delivered to a player
+     * immediately after their connection is established:
+     * <ol>
+     *   <li>One {@code PLAYER_JOINED} per player already in the room (including
+     *       the newly joined player themselves) so the client can build its
+     *       player list without waiting for a hand to start.</li>
+     *   <li>A {@code GAME_STATE} if a hand is already in progress.</li>
+     * </ol>
+     */
+    public synchronized List<OutboundMessage> getInitialMessagesFor(String playerId) {
+        List<OutboundMessage> msgs = new ArrayList<>();
+        for (int i = 0; i < players.size(); i++) {
+            msgs.add(new OutboundMessage.PlayerJoined(players.get(i).getName(), i));
+        }
+        if (session != null) {
+            boolean inSession = session.getPlayers().stream()
+                    .anyMatch(p -> p.getId().equals(playerId));
+            if (inSession) {
+                msgs.add(new OutboundMessage.GameState(
+                        GameStateDto.from(session.getStateView(playerId))));
+            }
+        }
+        return msgs;
+    }
+
+    // ── Accessors ─────────────────────────────────────────────────────────────
+
+    public String getRoomId()       { return roomId; }
+    public GameConfig getConfig()   { return config; }
+    public String getHostPlayerId() { return hostPlayerId; }
+
+    public synchronized int getPlayerCount()       { return players.size(); }
+    public synchronized List<String> getPlayerNames() {
+        return players.stream().map(Player::getName).toList();
+    }
+
+    public synchronized boolean isHandInProgress() {
+        if (session == null) return false;
+        GameStage stage = session.getCurrentStage();
+        return stage != null && stage != GameStage.SHOWDOWN;
+    }
+
+    // ── Internal helpers ──────────────────────────────────────────────────────
+
+    private void broadcastHandResult(Map<String, Integer> chipsBefore) {
+        Map<String, Integer> chipsAfter = chipSnapshot();
+
+        List<String> winners = new ArrayList<>();
+        for (Player p : session.getPlayers()) {
+            if (chipsAfter.getOrDefault(p.getId(), 0)
+                    > chipsBefore.getOrDefault(p.getId(), 0)) {
+                winners.add(p.getName());
+            }
+        }
+
+        Map<String, String> hands = new LinkedHashMap<>();
+        List<Player> notFolded = session.getPlayers().stream()
+                .filter(p -> !p.isFolded()).toList();
+
+        if (notFolded.size() > 1) {
+            List<com.poker.engine.card.Card> community = session.getCommunityCards();
+            for (Player p : notFolded) {
+                if (!p.getHoleCards().isEmpty()) {
+                    try {
+                        HandResult result = HandEvaluator.evaluate(
+                                concat(p.getHoleCards(), community));
+                        hands.put(p.getName(), result.rank().name());
+                    } catch (Exception e) {
+                        LOG.warnf("Could not evaluate hand for %s: %s",
+                                p.getName(), e.getMessage());
+                    }
+                }
+            }
+        }
+
+        broadcast(new OutboundMessage.HandResult(winners, hands));
+    }
+
+    private void broadcast(OutboundMessage message) {
+        String json = toJson(message);
+        if (json == null) return;
+        for (String connId : playerToConnId.values()) {
+            sendRaw(connId, json);
+        }
+    }
+
+    private void broadcastExcluding(OutboundMessage message, String excludePlayerId) {
+        String json = toJson(message);
+        if (json == null) return;
+        for (Map.Entry<String, String> entry : playerToConnId.entrySet()) {
+            if (!entry.getKey().equals(excludePlayerId)) {
+                sendRaw(entry.getValue(), json);
+            }
+        }
+    }
+
+    private void sendTo(String connId, OutboundMessage message) {
+        String json = toJson(message);
+        if (json == null) return;
+        sendRaw(connId, json);
+    }
+
+    private void sendError(String playerId, String message) {
+        String connId = playerToConnId.get(playerId);
+        if (connId != null) {
+            sendTo(connId, new OutboundMessage.Error(message));
+        }
+    }
+
+    /** Fire-and-forget send using the actual connection from {@link OpenConnections}. */
+    private void sendRaw(String connId, String json) {
+        openConnections.stream()
+                .filter(c -> c.id().equals(connId))
+                .findFirst()
+                .ifPresent(c -> c.sendText(json)
+                        .subscribe().with(
+                                _ -> {},
+                                err -> LOG.warnf("Send failed [%s]: %s",
+                                        connId, err.getMessage())));
+    }
+
+    private String toJson(OutboundMessage message) {
+        try {
+            return objectMapper.writeValueAsString(message);
+        } catch (JsonProcessingException e) {
+            LOG.errorf("Serialisation error: %s", e.getMessage());
+            return null;
+        }
+    }
+
+    private Map<String, Integer> chipSnapshot() {
+        Map<String, Integer> snap = new HashMap<>();
+        for (Player p : session.getPlayers()) snap.put(p.getId(), p.getChips());
+        return snap;
+    }
+
+    private Player findPlayerById(String id) {
+        return players.stream().filter(p -> p.getId().equals(id)).findFirst().orElse(null);
+    }
+
+    private int seatOf(String playerId) {
+        for (int i = 0; i < players.size(); i++) {
+            if (players.get(i).getId().equals(playerId)) return i;
+        }
+        return -1;
+    }
+
+    @SafeVarargs
+    private static <T> List<T> concat(List<T>... lists) {
+        List<T> result = new ArrayList<>();
+        for (List<T> l : lists) result.addAll(l);
+        return result;
+    }
+}

@@ -1,0 +1,176 @@
+import { useState } from 'react';
+import Lobby from './components/Lobby';
+import PokerTable from './components/PokerTable';
+import { useWebSocket } from './hooks/useWebSocket';
+import './App.css';
+
+type Screen =
+  | { name: 'lobby' }
+  | { name: 'game'; roomId: string; playerName: string; isHost: boolean };
+
+export default function App() {
+  const [screen, setScreen] = useState<Screen>({ name: 'lobby' });
+
+  function handleJoin(roomId: string, playerName: string, isHost: boolean) {
+    setScreen({ name: 'game', roomId, playerName, isHost });
+  }
+
+  if (screen.name === 'lobby') {
+    return <Lobby onJoin={handleJoin} />;
+  }
+
+  return (
+    <GameScreen
+      roomId={screen.roomId}
+      playerName={screen.playerName}
+      isHost={screen.isHost}
+      onLeave={() => setScreen({ name: 'lobby' })}
+    />
+  );
+}
+
+// ── Game screen ───────────────────────────────────────────────────────────────
+
+interface GameScreenProps {
+  roomId: string;
+  playerName: string;
+  isHost: boolean;
+  onLeave: () => void;
+}
+
+function GameScreen({ roomId, playerName, isHost, onLeave }: GameScreenProps) {
+  const {
+    gameState,
+    connectedPlayers,
+    connected,
+    error,
+    lastHandResult,
+    sendAction,
+    startHand,
+  } = useWebSocket(roomId, playerName);
+
+  const handInProgress = gameState !== null &&
+    gameState.stage !== 'SHOWDOWN' &&
+    gameState.handNumber > 0;
+
+  return (
+    <div className="game-screen">
+      {/* ── Header ──────────────────────────────────────────────────────── */}
+      <header className="game-header">
+        <span className="game-header__room">
+          Room: <strong>{roomId}</strong>
+        </span>
+        <div className="game-header__status">
+          <span className={`conn-dot ${connected ? 'conn-dot--on' : 'conn-dot--off'}`} />
+          {connected ? 'Connected' : 'Reconnecting…'}
+        </div>
+        <button className="game-header__leave" onClick={onLeave}>
+          Leave
+        </button>
+      </header>
+
+      {/* ── Error toast ─────────────────────────────────────────────────── */}
+      {error && <div className="error-toast">{error}</div>}
+
+      {/* ── Disconnected overlay ─────────────────────────────────────────── */}
+      {!connected && (
+        <div className="disconnect-overlay">
+          <div className="disconnect-overlay__box">
+            <span>Disconnected</span>
+            <span className="disconnect-overlay__sub">Reconnecting…</span>
+          </div>
+        </div>
+      )}
+
+      {/* ── Pre-game waiting room ─────────────────────────────────────────── */}
+      {!handInProgress && gameState === null && (
+        <WaitingRoom
+          roomId={roomId}
+          playerName={playerName}
+          isHost={isHost}
+          players={connectedPlayers}
+          onStartHand={startHand}
+        />
+      )}
+
+      {/* ── Poker table (hand in progress or showdown) ───────────────────── */}
+      {gameState !== null && (
+        <PokerTable
+          gameState={gameState}
+          myId={playerName}
+          isHost={isHost}
+          lastHandResult={lastHandResult}
+          onAction={sendAction}
+          onStartHand={startHand}
+        />
+      )}
+    </div>
+  );
+}
+
+// ── Pre-game waiting room ─────────────────────────────────────────────────────
+
+interface WaitingRoomProps {
+  roomId: string;
+  playerName: string;
+  isHost: boolean;
+  players: string[];
+  onStartHand: () => void;
+}
+
+function WaitingRoom({ roomId, playerName, isHost, players, onStartHand }: WaitingRoomProps) {
+  return (
+    <div className="waiting-room">
+      <div className="waiting-room__card">
+        <h2 className="waiting-room__title">Waiting for players</h2>
+
+        <div className="waiting-room__room-code">
+          <span className="waiting-room__room-label">Room code</span>
+          <span className="waiting-room__room-id">{roomId}</span>
+          <span className="waiting-room__room-hint">Share this with friends</span>
+        </div>
+
+        <div className="waiting-room__players">
+          <div className="waiting-room__players-title">
+            Players ({players.length})
+          </div>
+          {players.map(name => (
+            <div key={name} className="waiting-room__player">
+              <span className="waiting-room__player-dot" />
+              {name}
+              {name === playerName && <span className="waiting-room__you"> (you)</span>}
+              {isHost && name === playerName && (
+                <span className="waiting-room__host-badge">host</span>
+              )}
+            </div>
+          ))}
+          {players.length === 0 && (
+            <div className="waiting-room__empty">Connecting…</div>
+          )}
+        </div>
+
+        {isHost ? (
+          <div className="waiting-room__start">
+            <button
+              className="waiting-room__start-btn"
+              onClick={onStartHand}
+              disabled={players.length < 2}
+              title={players.length < 2 ? 'Need at least 2 players' : undefined}
+            >
+              Start game
+            </button>
+            {players.length < 2 && (
+              <p className="waiting-room__start-hint">
+                Waiting for at least one more player…
+              </p>
+            )}
+          </div>
+        ) : (
+          <p className="waiting-room__waiting-msg">
+            Waiting for the host to start the game…
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}

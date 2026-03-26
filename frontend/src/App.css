@@ -1,0 +1,267 @@
+/* ── Game screen layout ───────────────────────────────────────────────────── */
+
+.game-screen {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+  position: relative;
+}
+
+/* ── Header ─────────────────────────────────────────────────────────────── */
+
+.game-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 20px;
+  background: rgba(0, 0, 0, 0.7);
+  border-bottom: 1px solid #333;
+  flex-shrink: 0;
+  z-index: 10;
+}
+
+.game-header__room {
+  font-size: 0.9rem;
+  color: #aaa;
+}
+
+.game-header__room strong {
+  color: #f5d060;
+  letter-spacing: 0.06em;
+}
+
+.game-header__status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  color: #aaa;
+  margin-left: auto;
+}
+
+.conn-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.conn-dot--on  { background: #66bb6a; }
+.conn-dot--off { background: #ef5350; }
+
+.game-header__leave {
+  background: none;
+  border: 1px solid #555;
+  color: #aaa;
+  padding: 4px 12px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 0.8rem;
+}
+
+.game-header__leave:hover {
+  border-color: #888;
+  color: #ddd;
+}
+
+/* ── Error toast ─────────────────────────────────────────────────────────── */
+
+.error-toast {
+  position: absolute;
+  top: 48px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(183, 28, 28, 0.9);
+  color: #fff;
+  padding: 8px 20px;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  z-index: 20;
+  pointer-events: none;
+}
+
+/* ── Disconnect overlay ───────────────────────────────────────────────────── */
+
+.disconnect-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 30;
+}
+
+.disconnect-overlay__box {
+  background: #1a1a1a;
+  border: 1px solid #555;
+  border-radius: 10px;
+  padding: 24px 36px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.1rem;
+  font-weight: bold;
+  color: #fff;
+}
+
+.disconnect-overlay__sub {
+  font-size: 0.85rem;
+  font-weight: normal;
+  color: #888;
+}
+
+/* ── Pre-game waiting room ───────────────────────────────────────────────── */
+
+.waiting-room {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.waiting-room__card {
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid #444;
+  border-radius: 14px;
+  padding: 32px 36px;
+  width: 100%;
+  max-width: 400px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.waiting-room__title {
+  margin: 0;
+  font-size: 1.3rem;
+  color: #f5d060;
+  text-align: center;
+}
+
+.waiting-room__room-code {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.waiting-room__room-label {
+  font-size: 0.72rem;
+  color: #888;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.waiting-room__room-id {
+  font-size: 2rem;
+  font-weight: bold;
+  color: #f5d060;
+  letter-spacing: 0.15em;
+}
+
+.waiting-room__room-hint {
+  font-size: 0.75rem;
+  color: #666;
+}
+
+.waiting-room__players {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.waiting-room__players-title {
+  font-size: 0.78rem;
+  color: #888;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-bottom: 4px;
+}
+
+.waiting-room__player {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.95rem;
+  color: #ddd;
+}
+
+.waiting-room__player-dot {
+  width: 8px;
+  height: 8px;
+  background: #66bb6a;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.waiting-room__you {
+  color: #888;
+  font-size: 0.85rem;
+}
+
+.waiting-room__host-badge {
+  font-size: 0.65rem;
+  background: #b5760a;
+  color: #fff;
+  padding: 1px 6px;
+  border-radius: 3px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.waiting-room__empty {
+  color: #666;
+  font-size: 0.85rem;
+  font-style: italic;
+}
+
+.waiting-room__start {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.waiting-room__start-btn {
+  width: 100%;
+  padding: 12px;
+  background: #1a6b2e;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  font-size: 1rem;
+  font-weight: bold;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.waiting-room__start-btn:hover:not(:disabled) {
+  background: #238c3c;
+}
+
+.waiting-room__start-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.waiting-room__start-hint {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #777;
+  font-style: italic;
+  text-align: center;
+}
+
+.waiting-room__waiting-msg {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #777;
+  font-style: italic;
+  text-align: center;
+}

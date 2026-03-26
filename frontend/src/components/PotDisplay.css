@@ -1,0 +1,21 @@
+.pot-display {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 14px;
+  background: rgba(0, 0, 0, 0.45);
+  border-radius: 20px;
+  color: #f5d060;
+}
+
+.pot-display__label {
+  font-size: 0.65rem;
+  letter-spacing: 0.1em;
+  opacity: 0.8;
+}
+
+.pot-display__amount {
+  font-size: 1.1rem;
+  font-weight: bold;
+}

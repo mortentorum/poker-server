@@ -43,3 +43,10 @@ nb-configuration.xml
 /.quarkus/cli/plugins/
 # TLS Certificates
 .certs/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Claude Code local settings
+.claude/

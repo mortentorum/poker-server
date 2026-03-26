@@ -1,0 +1,81 @@
+package com.poker.server.room;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.poker.engine.game.GameConfig;
+import com.poker.engine.game.GameVariant;
+import com.poker.engine.game.TexasHoldemVariant;
+import io.quarkus.websockets.next.OpenConnections;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import org.jboss.logging.Logger;
+
+import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * CDI singleton that owns all active {@link GameRoom} instances.
+ */
+@ApplicationScoped
+public class RoomManager {
+
+    private static final Logger LOG = Logger.getLogger(RoomManager.class);
+
+    private static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    private static final int    ID_LEN   = 6;
+
+    private final ConcurrentHashMap<String, GameRoom> rooms = new ConcurrentHashMap<>();
+    private final GameVariant variant = new TexasHoldemVariant();
+
+    @Inject ObjectMapper objectMapper;
+    @Inject OpenConnections openConnections;
+
+    // ── Public API ────────────────────────────────────────────────────────────
+
+    public String createRoom(GameConfig config, String hostPlayerId) {
+        String roomId = generateRoomId();
+        GameRoom room = new GameRoom(roomId, config, variant, hostPlayerId,
+                objectMapper, openConnections);
+        rooms.put(roomId, room);
+        LOG.infof("Room %s created by %s", roomId, hostPlayerId);
+        return roomId;
+    }
+
+    public int joinRoom(String roomId, String playerId, String playerName,
+                        String connectionId) {
+        return getRoom(roomId).addPlayer(playerId, playerName, connectionId);
+    }
+
+    public GameRoom getRoom(String roomId) {
+        GameRoom room = rooms.get(roomId);
+        if (room == null) throw new IllegalArgumentException("Room not found: " + roomId);
+        return room;
+    }
+
+    public List<GameRoom> listRooms() {
+        return new ArrayList<>(rooms.values());
+    }
+
+    /** Removes a room. Called when the last player disconnects. */
+    public void removeRoom(String roomId) {
+        if (rooms.remove(roomId) != null) {
+            LOG.infof("Room %s removed (empty)", roomId);
+        }
+    }
+
+    // ── Internal ──────────────────────────────────────────────────────────────
+
+    private String generateRoomId() {
+        SecureRandom rng = new SecureRandom();
+        String id;
+        do {
+            StringBuilder sb = new StringBuilder(ID_LEN);
+            for (int i = 0; i < ID_LEN; i++) {
+                sb.append(ALPHABET.charAt(rng.nextInt(ALPHABET.length())));
+            }
+            id = sb.toString();
+        } while (rooms.containsKey(id));
+        return id;
+    }
+}
