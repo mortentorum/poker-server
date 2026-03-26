@@ -1,0 +1,304 @@
+package com.poker.engine.game;
+
+import com.poker.engine.card.Card;
+import com.poker.engine.card.Deck;
+import com.poker.engine.eval.HandResult;
+
+import java.util.*;
+
+/**
+ * Orchestrates a full poker session: dealing, betting, and resolving hands.
+ *
+ * <p>Maintains state across multiple hands (chip stacks, dealer position, hand
+ * counter).  All randomness is routed through the supplied {@link Random} so
+ * that tests can produce deterministic results.
+ */
+public class GameSession {
+
+    private final GameVariant variant;
+    private final GameConfig  config;
+    private final List<Player> players;
+    private final Random random;
+
+    private int         dealerPosition; // index into players list
+    private GameStage   currentStage;
+    private List<Card>  communityCards;
+    private int         handNumber;
+    private BettingRound currentBettingRound;
+    private Pot         pot;
+    private Deck        deck;
+
+    // ── Constructors ─────────────────────────────────────────────────────────
+
+    public GameSession(GameVariant variant, GameConfig config, List<Player> players, long seed) {
+        this(variant, config, players, new Random(seed));
+    }
+
+    public GameSession(GameVariant variant, GameConfig config, List<Player> players) {
+        this(variant, config, players, new Random());
+    }
+
+    public GameSession(GameVariant variant, GameConfig config,
+                       List<Player> players, Random random) {
+        if (players.size() < 2) throw new IllegalArgumentException("Need at least 2 players");
+        this.variant  = variant;
+        this.config   = config;
+        this.players  = new ArrayList<>(players);
+        this.random   = random;
+        this.dealerPosition = -1; // will be advanced on first startHand()
+        this.communityCards = new ArrayList<>();
+    }
+
+    // ── Hand lifecycle ───────────────────────────────────────────────────────
+
+    /**
+     * Starts a new hand:
+     * <ol>
+     *   <li>Reset all players (cards, fold / all-in flags).</li>
+     *   <li>Advance the dealer button (skipping broke players).</li>
+     *   <li>Post small blind and big blind.</li>
+     *   <li>Deal hole cards.</li>
+     *   <li>Set stage to PRE_FLOP and create the first betting round.</li>
+     * </ol>
+     */
+    public void startHand() {
+        handNumber++;
+        communityCards = new ArrayList<>();
+        pot = new Pot();
+
+        // Shuffle a fresh deck using the session's Random for reproducibility
+        deck = new Deck(random.nextLong());
+        deck.shuffle();
+
+        // Reset all players
+        for (Player p : players) {
+            p.resetForNewHand();
+        }
+
+        // Advance dealer button — skip players with no chips
+        dealerPosition = nextSeatWithChips(dealerPosition);
+
+        // Determine SB and BB positions
+        int sbPos = nextSeatWithChips(dealerPosition);
+        int bbPos = nextSeatWithChips(sbPos);
+
+        Player sb = players.get(sbPos);
+        Player bb = players.get(bbPos);
+
+        // Post blinds
+        int sbAmount = Math.min(config.smallBlind(), sb.getChips());
+        int bbAmount = Math.min(config.bigBlind(),   bb.getChips());
+
+        sb.bet(sbAmount);
+        pot.addBet(sb, sbAmount);
+
+        bb.bet(bbAmount);
+        pot.addBet(bb, bbAmount);
+
+        // Deal hole cards in seat order starting left of dealer
+        List<Player> dealOrder = activeSeatOrder(nextSeatWithChips(dealerPosition));
+        for (Player p : dealOrder) {
+            p.setHoleCards(variant.dealHoleCards(deck));
+        }
+
+        // Pre-flop betting: action starts at UTG (seat after BB)
+        int utgPos = nextSeatWithChips(bbPos);
+        List<Player> preFlopOrder = activeSeatOrder(utgPos);
+
+        Map<String, Integer> initialContributions = new HashMap<>();
+        initialContributions.put(sb.getId(), sbAmount);
+        initialContributions.put(bb.getId(), bbAmount);
+
+        currentStage = GameStage.PRE_FLOP;
+        currentBettingRound = new BettingRound(
+                preFlopOrder, config.bigBlind(), initialContributions, bbAmount);
+    }
+
+    /**
+     * Processes an action from the specified player.
+     *
+     * @throws IllegalStateException if it is not this player's turn
+     */
+    public void handleAction(String playerId, PlayerAction action) {
+        Player player = findPlayer(playerId);
+
+        // BettingRound validates it is this player's turn
+        int chipsIn = currentBettingRound.act(player, action);
+        if (chipsIn > 0) {
+            pot.addBet(player, chipsIn);
+        }
+
+        if (currentBettingRound.isComplete()) {
+            advanceStage();
+        }
+    }
+
+    /**
+     * Returns a state view filtered for the given player.
+     * Other players' hole cards are hidden unless we are at SHOWDOWN.
+     */
+    public GameStateView getStateView(String playerId) {
+        Player requestingPlayer = findPlayer(playerId);
+
+        boolean isShowdown = (currentStage == GameStage.SHOWDOWN);
+
+        List<PlayerView> playerViews = players.stream()
+                .map(p -> new PlayerView(
+                        p.getId(),
+                        p.getName(),
+                        p.getChips(),
+                        p.isFolded(),
+                        p.isAllIn(),
+                        p.getHoleCards().size(),
+                        isShowdown ? p.getHoleCards() : List.of()))
+                .toList();
+
+        Player current = (currentBettingRound != null)
+                ? currentBettingRound.getCurrentPlayer()
+                : null;
+
+        Set<PlayerAction> validActions = (currentBettingRound != null)
+                ? currentBettingRound.getValidActions(requestingPlayer)
+                : Set.of();
+
+        return new GameStateView(
+                playerId,
+                requestingPlayer.getHoleCards(),
+                playerViews,
+                List.copyOf(communityCards),
+                pot != null ? pot.getTotalAmount() : 0,
+                currentStage,
+                current != null ? current.getId() : null,
+                validActions,
+                handNumber);
+    }
+
+    // ── Accessors ────────────────────────────────────────────────────────────
+
+    public GameStage getCurrentStage()     { return currentStage; }
+    public List<Card> getCommunityCards()  { return Collections.unmodifiableList(communityCards); }
+    public int        getHandNumber()      { return handNumber; }
+    public int        getDealerPosition()  { return dealerPosition; }
+    public List<Player> getPlayers()       { return Collections.unmodifiableList(players); }
+
+    // ── Internal — stage management ──────────────────────────────────────────
+
+    private void advanceStage() {
+        // If only one player hasn't folded, they win immediately
+        long notFolded = players.stream().filter(p -> !p.isFolded()).count();
+        if (notFolded <= 1) {
+            resolveHand();
+            return;
+        }
+
+        List<GameStage> rounds = variant.bettingRounds();
+        int idx = rounds.indexOf(currentStage);
+
+        if (idx >= rounds.size() - 1) {
+            // Last betting round done — showdown
+            currentStage = GameStage.SHOWDOWN;
+            resolveHand();
+            return;
+        }
+
+        // Move to the next stage and deal community cards
+        currentStage = rounds.get(idx + 1);
+        List<Card> newCards =
+                variant.dealCommunityCards(deck, currentStage);
+        communityCards.addAll(newCards);
+
+        // Build post-flop action order: first non-folded player left of dealer
+        // (includes all-in players since they may still need to be tracked)
+        int sbPos = nextNonFoldedSeat(dealerPosition);
+        List<Player> postFlopOrder = activeSeatOrder(sbPos);
+
+        currentBettingRound = new BettingRound(postFlopOrder, config.bigBlind());
+
+        // If every remaining player is all-in, skip to the next stage automatically
+        boolean allAllIn = postFlopOrder.stream()
+                .filter(p -> !p.isFolded())
+                .allMatch(Player::isAllIn);
+        if (allAllIn || currentBettingRound.isComplete()) {
+            advanceStage();
+        }
+    }
+
+    /** Awards the pot and transitions to SHOWDOWN stage. */
+    private void resolveHand() {
+        currentStage = GameStage.SHOWDOWN;
+
+        List<Player> notFolded = players.stream()
+                .filter(p -> !p.isFolded())
+                .toList();
+
+        Map<String, Integer> winnings;
+
+        if (notFolded.size() == 1) {
+            winnings = Map.of(notFolded.get(0).getId(), pot.getTotalAmount());
+        } else {
+            Map<String, HandResult> hands = new LinkedHashMap<>();
+            for (Player p : notFolded) {
+                hands.put(p.getId(),
+                        variant.evaluateHand(p.getHoleCards(), communityCards));
+            }
+            winnings = pot.resolve(hands);
+        }
+
+        for (Map.Entry<String, Integer> entry : winnings.entrySet()) {
+            if (entry.getValue() > 0) {
+                findPlayer(entry.getKey()).addChips(entry.getValue());
+            }
+        }
+
+        currentBettingRound = null;
+    }
+
+    // ── Internal — seating helpers ───────────────────────────────────────────
+
+    /**
+     * Returns the next seat index (after {@code fromIndex}) whose player has
+     * at least one chip.  Wraps around.  Used for blind posting.
+     */
+    private int nextSeatWithChips(int fromIndex) {
+        int n = players.size();
+        for (int i = 1; i <= n; i++) {
+            int idx = (fromIndex + i) % n;
+            if (players.get(idx).getChips() > 0) return idx;
+        }
+        throw new IllegalStateException("No players with chips remaining");
+    }
+
+    /**
+     * Returns the next seat index (after {@code fromIndex}) whose player has
+     * not folded (includes all-in players).  Used for post-flop action order.
+     */
+    private int nextNonFoldedSeat(int fromIndex) {
+        int n = players.size();
+        for (int i = 1; i <= n; i++) {
+            int idx = (fromIndex + i) % n;
+            if (!players.get(idx).isFolded()) return idx;
+        }
+        throw new IllegalStateException("No active players remaining");
+    }
+
+    /**
+     * Returns all players with chips (active) in seat order starting from
+     * {@code startIndex}, wrapping around.
+     */
+    private List<Player> activeSeatOrder(int startIndex) {
+        List<Player> result = new ArrayList<>();
+        int n = players.size();
+        for (int i = 0; i < n; i++) {
+            Player p = players.get((startIndex + i) % n);
+            if (p.getChips() > 0 || p.isAllIn()) result.add(p);
+        }
+        return result;
+    }
+
+    private Player findPlayer(String id) {
+        return players.stream()
+                .filter(p -> p.getId().equals(id))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Unknown player: " + id));
+    }
+}
