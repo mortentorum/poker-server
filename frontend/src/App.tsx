@@ -8,11 +8,30 @@ type Screen =
   | { name: 'lobby' }
   | { name: 'game'; roomId: string; playerName: string; isHost: boolean };
 
+const SESSION_KEY = 'poker_session';
+
+function loadSession(): Screen {
+  try {
+    const raw = sessionStorage.getItem(SESSION_KEY);
+    if (raw) return JSON.parse(raw) as Screen;
+  } catch {
+    // ignore malformed storage
+  }
+  return { name: 'lobby' };
+}
+
 export default function App() {
-  const [screen, setScreen] = useState<Screen>({ name: 'lobby' });
+  const [screen, setScreen] = useState<Screen>(loadSession);
 
   function handleJoin(roomId: string, playerName: string, isHost: boolean) {
-    setScreen({ name: 'game', roomId, playerName, isHost });
+    const next: Screen = { name: 'game', roomId, playerName, isHost };
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(next));
+    setScreen(next);
+  }
+
+  function handleLeave() {
+    sessionStorage.removeItem(SESSION_KEY);
+    setScreen({ name: 'lobby' });
   }
 
   if (screen.name === 'lobby') {
@@ -24,7 +43,7 @@ export default function App() {
       roomId={screen.roomId}
       playerName={screen.playerName}
       isHost={screen.isHost}
-      onLeave={() => setScreen({ name: 'lobby' })}
+      onLeave={handleLeave}
     />
   );
 }
@@ -99,6 +118,7 @@ function GameScreen({ roomId, playerName, isHost, onLeave }: GameScreenProps) {
           gameState={gameState}
           myId={playerName}
           isHost={isHost}
+          connectedPlayers={connectedPlayers}
           lastHandResult={lastHandResult}
           onAction={sendAction}
           onStartHand={startHand}

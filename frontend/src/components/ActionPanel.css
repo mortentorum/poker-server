@@ -15,6 +15,15 @@
   font-style: italic;
 }
 
+.action-panel__timer {
+  font-size: 0.85rem;
+  color: #f5d060;
+  font-weight: bold;
+  flex-basis: 100%;
+  text-align: center;
+  padding-bottom: 2px;
+}
+
 .action-btn {
   padding: 10px 22px;
   border: none;

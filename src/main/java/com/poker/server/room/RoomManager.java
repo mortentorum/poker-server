@@ -5,6 +5,7 @@ import com.poker.engine.game.GameConfig;
 import com.poker.engine.game.GameVariant;
 import com.poker.engine.game.TexasHoldemVariant;
 import io.quarkus.websockets.next.OpenConnections;
+import io.vertx.core.Vertx;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.jboss.logging.Logger;
@@ -30,13 +31,14 @@ public class RoomManager {
 
     @Inject ObjectMapper objectMapper;
     @Inject OpenConnections openConnections;
+    @Inject Vertx vertx;
 
     // ── Public API ────────────────────────────────────────────────────────────
 
     public String createRoom(GameConfig config, String hostPlayerId) {
         String roomId = generateRoomId();
         GameRoom room = new GameRoom(roomId, config, variant, hostPlayerId,
-                objectMapper, openConnections);
+                objectMapper, openConnections, vertx);
         rooms.put(roomId, room);
         LOG.infof("Room %s created by %s", roomId, hostPlayerId);
         return roomId;

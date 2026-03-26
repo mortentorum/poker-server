@@ -44,6 +44,9 @@ public class BettingRound {
      */
     private int lastRaiseIncrement;
 
+    /** Last action text recorded per player this round (e.g. "Check", "Bet 20", "Call 10"). */
+    private final Map<String, String> playerLastActions = new LinkedHashMap<>();
+
     // ── Constructors ─────────────────────────────────────────────────────────
 
     /**
@@ -145,6 +148,7 @@ public class BettingRound {
         int chipsIn = switch (action) {
             case PlayerAction.Fold _ -> {
                 player.fold();
+                playerLastActions.put(player.getId(), "Fold");
                 yield 0;
             }
 
@@ -155,6 +159,7 @@ public class BettingRound {
                             "Cannot check — must call " + (currentBet - contribution));
                 }
                 actedAndMatched.add(player.getId());
+                playerLastActions.put(player.getId(), "Check");
                 yield 0;
             }
 
@@ -171,6 +176,7 @@ public class BettingRound {
                 player.bet(toCall);
                 roundContributions.merge(player.getId(), toCall, Integer::sum);
                 actedAndMatched.add(player.getId());
+                playerLastActions.put(player.getId(), "Call " + toCall);
                 yield toCall;
             }
 
@@ -189,6 +195,8 @@ public class BettingRound {
                     throw new IllegalStateException(
                             "Not enough chips to raise to " + raiseToTotal);
                 }
+                // Label depends on whether this is the first bet of the round
+                String raiseLabel = (currentBet == 0) ? "Bet " : "Raise ";
                 lastRaiseIncrement = raiseToTotal - currentBet;
                 currentBet = raiseToTotal;
                 player.bet(amountToBet);
@@ -197,6 +205,7 @@ public class BettingRound {
                 // Full raise: every other active player must act again
                 actedAndMatched.clear();
                 actedAndMatched.add(player.getId());
+                playerLastActions.put(player.getId(), raiseLabel + raiseToTotal);
                 yield amountToBet;
             }
 
@@ -222,6 +231,7 @@ public class BettingRound {
                     }
                 }
                 // All-in players are excluded from the completion check by isComplete()
+                playerLastActions.put(player.getId(), "All-in " + newTotal);
                 yield chips;
             }
         };
@@ -250,6 +260,19 @@ public class BettingRound {
     /** The current total bet level that all players must match. */
     public int getCurrentBet() {
         return currentBet;
+    }
+
+    /** Each player's total contribution to the pot this round. */
+    public Map<String, Integer> getPlayerContributions() {
+        return Collections.unmodifiableMap(roundContributions);
+    }
+
+    /**
+     * Last action text per player this round — e.g. "Check", "Bet 20", "Call 10".
+     * Reset at the start of every new betting round.
+     */
+    public Map<String, String> getPlayerLastActions() {
+        return Collections.unmodifiableMap(playerLastActions);
     }
 
     // ── Internal helpers ─────────────────────────────────────────────────────

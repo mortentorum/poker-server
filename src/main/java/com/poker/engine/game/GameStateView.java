@@ -3,6 +3,7 @@ package com.poker.engine.game;
 import com.poker.engine.card.Card;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -20,6 +21,9 @@ import java.util.Set;
  * @param currentPlayerId whose turn it is ({@code null} when no action is pending)
  * @param validActions    legal actions for this player (empty if not their turn)
  * @param handNumber      hand number within this session
+ * @param streetBet       current bet level for this street (0 = no bet yet)
+ * @param playerBets      each player's total contribution to the pot this street
+ * @param lastActions     last action text per player this street (e.g. "Check", "Bet 20")
  */
 public record GameStateView(
         String playerId,
@@ -30,4 +34,7 @@ public record GameStateView(
         GameStage stage,
         String currentPlayerId,
         Set<PlayerAction> validActions,
-        int handNumber) {}
+        int handNumber,
+        int streetBet,
+        Map<String, Integer> playerBets,
+        Map<String, String> lastActions) {}

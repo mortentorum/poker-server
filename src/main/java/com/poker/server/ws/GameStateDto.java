@@ -6,6 +6,7 @@ import com.poker.engine.game.PlayerAction;
 import com.poker.engine.game.PlayerView;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * Wire representation of {@link GameStateView} sent over WebSocket.
@@ -27,18 +28,31 @@ public record GameStateDto(
         String currentPlayerId,
         List<String> validActions,
         int handNumber,
-        int dealerSeatIndex
+        int dealerSeatIndex,
+        int streetBet,
+        int minRaiseTo,
+        Map<String, String> lastActions,
+        long actionDeadlineMs
 ) {
-    public static GameStateDto from(GameStateView view, int dealerSeatIndex) {
+    public static GameStateDto from(GameStateView view, int dealerSeatIndex, long actionDeadlineMs) {
         List<PlayerView> pvs = view.players();
         List<PlayerViewDto> playerDtos = new java.util.ArrayList<>(pvs.size());
         for (int i = 0; i < pvs.size(); i++) {
-            playerDtos.add(PlayerViewDto.from(pvs.get(i), i));
+            PlayerView pv = pvs.get(i);
+            int bet = view.playerBets().getOrDefault(pv.id(), 0);
+            playerDtos.add(PlayerViewDto.from(pv, i, bet));
         }
 
         List<String> actions = view.validActions().stream()
                 .map(GameStateDto::actionName)
                 .toList();
+
+        // Extract minimum raise total from the RAISE action if present
+        int minRaiseTo = view.validActions().stream()
+                .filter(a -> a instanceof PlayerAction.Raise)
+                .mapToInt(a -> ((PlayerAction.Raise) a).amount())
+                .findFirst()
+                .orElse(0);
 
         return new GameStateDto(
                 view.playerId(),
@@ -50,7 +64,11 @@ public record GameStateDto(
                 view.currentPlayerId(),
                 actions,
                 view.handNumber(),
-                dealerSeatIndex
+                dealerSeatIndex,
+                view.streetBet(),
+                minRaiseTo,
+                view.lastActions(),
+                actionDeadlineMs
         );
     }
 

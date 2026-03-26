@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ActionType, GameState } from '../types/game';
 import RaiseSlider from './RaiseSlider';
 import './ActionPanel.css';
@@ -11,6 +11,7 @@ interface Props {
 
 export default function ActionPanel({ gameState, myId, onAction }: Props) {
   const [showRaise, setShowRaise] = useState(false);
+  const [mySecondsLeft, setMySecondsLeft] = useState(0);
 
   const isMyTurn = gameState.currentPlayerId === myId;
   const validActions = gameState.validActions;
@@ -18,11 +19,27 @@ export default function ActionPanel({ gameState, myId, onAction }: Props) {
   const me = gameState.players.find(p => p.id === myId);
   const myChips = me?.chips ?? 0;
 
-  // Minimum raise = big blind (simplification: use current bet or a sensible floor)
-  // The server enforces the real minimum; we just give a reasonable slider floor.
-  const currentBet = Math.max(...gameState.players.map(p => p.currentBet), 0);
-  const minRaise = currentBet > 0 ? currentBet * 2 : Math.max(2, Math.floor(gameState.pot * 0.5));
-  const maxRaise = myChips + currentBet; // total bet level
+  // streetBet = 0 means no bet yet this street → first aggressor "bets", not "raises"
+  const isFirstBet = gameState.streetBet === 0;
+  const raiseLabel = isFirstBet ? 'Bet' : 'Raise';
+
+  // Amount needed to call: street bet level minus what I've already put in
+  const myStreetBet = me?.currentBet ?? 0;
+  const callAmount = gameState.streetBet - myStreetBet;
+
+  // Slider bounds come from the server's minRaiseTo; max is my chips + already committed
+  const minRaise = gameState.minRaiseTo > 0 ? gameState.minRaiseTo : gameState.streetBet + 1;
+  const maxRaise = myChips + myStreetBet; // total bet level (my chips + already in)
+
+  // Countdown for my own turn
+  const deadline = isMyTurn ? gameState.actionDeadlineMs : 0;
+  useEffect(() => {
+    if (!deadline) { setMySecondsLeft(0); return; }
+    const tick = () => setMySecondsLeft(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+    tick();
+    const id = setInterval(tick, 250);
+    return () => clearInterval(id);
+  }, [deadline]);
 
   if (!isMyTurn) {
     const waitingFor = gameState.players.find(p => p.id === gameState.currentPlayerId);
@@ -42,6 +59,7 @@ export default function ActionPanel({ gameState, myId, onAction }: Props) {
           minRaise={minRaise}
           maxRaise={maxRaise}
           pot={gameState.pot}
+          actionLabel={raiseLabel}
           onConfirm={amount => { setShowRaise(false); onAction('RAISE', amount); }}
           onCancel={() => setShowRaise(false)}
         />
@@ -51,6 +69,9 @@ export default function ActionPanel({ gameState, myId, onAction }: Props) {
 
   return (
     <div className="action-panel">
+      {mySecondsLeft > 0 && (
+        <span className="action-panel__timer">Your turn: {mySecondsLeft}s</span>
+      )}
       {validActions.includes('FOLD') && (
         <button className="action-btn action-btn--fold" onClick={() => onAction('FOLD')}>
           Fold
@@ -63,12 +84,12 @@ export default function ActionPanel({ gameState, myId, onAction }: Props) {
       )}
       {validActions.includes('CALL') && (
         <button className="action-btn action-btn--call" onClick={() => onAction('CALL')}>
-          Call
+          Call ({callAmount})
         </button>
       )}
       {validActions.includes('RAISE') && (
         <button className="action-btn action-btn--raise" onClick={() => setShowRaise(true)}>
-          Raise
+          {raiseLabel}
         </button>
       )}
       {validActions.includes('ALL_IN') && (

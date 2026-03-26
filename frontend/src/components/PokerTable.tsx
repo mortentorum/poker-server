@@ -10,6 +10,7 @@ interface Props {
   gameState: GameState;
   myId: string;
   isHost: boolean;
+  connectedPlayers: string[];
   lastHandResult: { winners: string[]; hands: Record<string, string>; pot: number } | null;
   onAction: (action: ActionType, amount?: number) => void;
   onStartHand: () => void;
@@ -17,16 +18,16 @@ interface Props {
 
 /**
  * Seat positions for up to 8 players arranged around an oval table.
- * Values are CSS { top, left } percentages relative to the table container.
+ * Clockwise order (viewed from above): hero at bottom, then proceeding LEFT.
  */
 const SEAT_POSITIONS: Array<{ top: string; left: string }> = [
   { top: '82%', left: '50%'  }, // 0 — bottom centre  (hero)
-  { top: '70%', left: '82%'  }, // 1 — bottom right
-  { top: '40%', left: '92%'  }, // 2 — right
-  { top: '10%', left: '75%'  }, // 3 — top right
-  { top: '10%', left: '25%'  }, // 4 — top left
-  { top: '40%', left: '8%'   }, // 5 — left
-  { top: '70%', left: '18%'  }, // 6 — bottom left
+  { top: '70%', left: '18%'  }, // 1 — bottom left
+  { top: '40%', left: '8%'   }, // 2 — left
+  { top: '10%', left: '25%'  }, // 3 — top left
+  { top: '10%', left: '75%'  }, // 4 — top right
+  { top: '40%', left: '92%'  }, // 5 — right
+  { top: '70%', left: '82%'  }, // 6 — bottom right
   { top: '82%', left: '50%'  }, // 7 — (overflow, same as 0)
 ];
 
@@ -34,6 +35,7 @@ export default function PokerTable({
   gameState,
   myId,
   isHost,
+  connectedPlayers,
   lastHandResult,
   onAction,
   onStartHand,
@@ -69,6 +71,9 @@ export default function PokerTable({
                 isCurrentTurn={player.id === gameState.currentPlayerId}
                 isMe={player.id === myId}
                 isDealer={isDealer && handInProgress}
+                connected={connectedPlayers.includes(player.name)}
+                lastAction={handInProgress ? gameState.lastActions[player.id] : undefined}
+                actionDeadlineMs={player.id === gameState.currentPlayerId ? gameState.actionDeadlineMs : 0}
                 handDescription={
                   (isShowdown || lastHandResult != null) && lastHandResult?.hands[player.name]
                     ? lastHandResult.hands[player.name]

@@ -31,21 +31,36 @@ public class GameSession {
     // ── Constructors ─────────────────────────────────────────────────────────
 
     public GameSession(GameVariant variant, GameConfig config, List<Player> players, long seed) {
-        this(variant, config, players, new Random(seed));
+        this(variant, config, players, new Random(seed), -1);
     }
 
     public GameSession(GameVariant variant, GameConfig config, List<Player> players) {
-        this(variant, config, players, new Random());
+        this(variant, config, players, new Random(), -1);
     }
 
     public GameSession(GameVariant variant, GameConfig config,
                        List<Player> players, Random random) {
+        this(variant, config, players, random, -1);
+    }
+
+    /**
+     * Creates a session where the dealer button starts at {@code initialDealerPosition}
+     * so that the first {@link #startHand()} advances correctly from a prior hand's
+     * dealer seat (preserving rotation across game-room hand cycles).
+     */
+    public GameSession(GameVariant variant, GameConfig config,
+                       List<Player> players, int initialDealerPosition) {
+        this(variant, config, players, new Random(), initialDealerPosition);
+    }
+
+    public GameSession(GameVariant variant, GameConfig config,
+                       List<Player> players, Random random, int initialDealerPosition) {
         if (players.size() < 2) throw new IllegalArgumentException("Need at least 2 players");
         this.variant  = variant;
         this.config   = config;
         this.players  = new ArrayList<>(players);
         this.random   = random;
-        this.dealerPosition = -1; // will be advanced on first startHand()
+        this.dealerPosition = initialDealerPosition;
         this.communityCards = new ArrayList<>();
     }
 
@@ -161,6 +176,12 @@ public class GameSession {
                 ? currentBettingRound.getValidActions(requestingPlayer)
                 : Set.of();
 
+        int streetBet = (currentBettingRound != null) ? currentBettingRound.getCurrentBet() : 0;
+        Map<String, Integer> playerBets = (currentBettingRound != null)
+                ? currentBettingRound.getPlayerContributions() : Map.of();
+        Map<String, String> lastActions = (currentBettingRound != null)
+                ? currentBettingRound.getPlayerLastActions() : Map.of();
+
         return new GameStateView(
                 playerId,
                 requestingPlayer.getHoleCards(),
@@ -170,7 +191,10 @@ public class GameSession {
                 currentStage,
                 current != null ? current.getId() : null,
                 validActions,
-                handNumber);
+                handNumber,
+                streetBet,
+                playerBets,
+                lastActions);
     }
 
     // ── Accessors ────────────────────────────────────────────────────────────
@@ -180,6 +204,13 @@ public class GameSession {
     public int        getHandNumber()      { return handNumber; }
     public int        getDealerPosition()  { return dealerPosition; }
     public List<Player> getPlayers()       { return Collections.unmodifiableList(players); }
+
+    /** The ID of the player whose turn it is, or {@code null} if no action is pending. */
+    public String getCurrentPlayerId() {
+        if (currentBettingRound == null) return null;
+        Player p = currentBettingRound.getCurrentPlayer();
+        return p != null ? p.getId() : null;
+    }
 
     // ── Internal — stage management ──────────────────────────────────────────
 

@@ -10,6 +10,7 @@ const DEFAULT_CONFIG: GameConfig = {
   startingChips: 200,
   smallBlind: 1,
   bigBlind: 2,
+  actionTimeoutSeconds: 30,
 };
 
 export default function Lobby({ onJoin }: Props) {
@@ -124,6 +125,18 @@ export default function Lobby({ onJoin }: Props) {
                   min={1}
                   onChange={e =>
                     setConfig(c => ({ ...c, bigBlind: Number(e.target.value) }))
+                  }
+                />
+              </label>
+              <label>
+                Action timer (seconds, 0 = off)
+                <input
+                  type="number"
+                  className="lobby__input lobby__input--sm"
+                  value={config.actionTimeoutSeconds}
+                  min={0}
+                  onChange={e =>
+                    setConfig(c => ({ ...c, actionTimeoutSeconds: Number(e.target.value) }))
                   }
                 />
               </label>

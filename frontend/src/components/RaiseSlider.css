@@ -9,11 +9,25 @@
   min-width: 260px;
 }
 
-.raise-slider__amount {
+.raise-slider__amount-input {
   text-align: center;
   font-size: 1.5rem;
   font-weight: bold;
   color: #f5d060;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid #f5d060;
+  outline: none;
+  width: 100%;
+  padding: 2px 0;
+  /* hide browser number spinners */
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.raise-slider__amount-input::-webkit-outer-spin-button,
+.raise-slider__amount-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
 }
 
 .raise-slider__input {

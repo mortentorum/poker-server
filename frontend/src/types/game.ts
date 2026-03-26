@@ -31,6 +31,10 @@ export interface GameState {
   validActions: ActionType[];
   handNumber: number;
   dealerSeatIndex: number;
+  streetBet: number;
+  minRaiseTo: number;
+  lastActions: Record<string, string>;
+  actionDeadlineMs: number; // epoch ms when current turn expires; 0 = no timer
 }
 
 // ── Wire protocol ─────────────────────────────────────────────────────────────
@@ -62,4 +66,5 @@ export interface GameConfig {
   startingChips: number;
   smallBlind: number;
   bigBlind: number;
+  actionTimeoutSeconds: number;
 }

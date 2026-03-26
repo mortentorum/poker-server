@@ -23,7 +23,7 @@ public record PlayerViewDto(
         int currentBet,
         int seatNumber
 ) {
-    public static PlayerViewDto from(PlayerView view, int seatNumber) {
+    public static PlayerViewDto from(PlayerView view, int seatNumber, int currentBet) {
         return new PlayerViewDto(
                 view.id(),
                 view.name(),
@@ -32,7 +32,7 @@ public record PlayerViewDto(
                 view.allIn(),
                 view.cardCount(),
                 view.holeCards(),
-                0,
+                currentBet,
                 seatNumber
         );
     }

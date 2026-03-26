@@ -8,7 +8,7 @@ import com.poker.engine.game.*;
 import com.poker.server.ws.GameStateDto;
 import com.poker.server.ws.OutboundMessage;
 import io.quarkus.websockets.next.OpenConnections;
-import io.quarkus.websockets.next.WebSocketConnection;
+import io.vertx.core.Vertx;
 import org.jboss.logging.Logger;
 
 import java.util.*;
@@ -35,6 +35,7 @@ public class GameRoom {
     private final String hostPlayerId;
     private final ObjectMapper objectMapper;
     private final OpenConnections openConnections;
+    private final Vertx vertx;
 
     /** All players who have ever joined this room (join order = seat order). */
     private final List<Player> players = new ArrayList<>();
@@ -45,17 +46,32 @@ public class GameRoom {
     /** Active game session — null until the first hand starts. */
     private GameSession session;
 
+    /** ID of the dealer from the last completed hand, to preserve rotation across sessions. */
+    private String lastDealerPlayerId = null;
+
+    // ── Action timer ──────────────────────────────────────────────────────────
+
+    /** Vert.x timer ID for the pending auto-act callback, or -1 if none. */
+    private long pendingTimerId = -1L;
+
+    /** Epoch ms when the current player's turn expires (0 = no timer). */
+    private long actionDeadlineMs = 0;
+
+    /** Player ID whose turn the running timer is for (to avoid double-firing). */
+    private String timedPlayerId = null;
+
     // ── Constructor ───────────────────────────────────────────────────────────
 
     public GameRoom(String roomId, GameConfig config, GameVariant variant,
                     String hostPlayerId, ObjectMapper objectMapper,
-                    OpenConnections openConnections) {
+                    OpenConnections openConnections, Vertx vertx) {
         this.roomId          = roomId;
         this.config          = config;
         this.variant         = variant;
         this.hostPlayerId    = hostPlayerId;
         this.objectMapper    = objectMapper;
         this.openConnections = openConnections;
+        this.vertx           = vertx;
     }
 
     // ── Public API ────────────────────────────────────────────────────────────
@@ -115,6 +131,7 @@ public class GameRoom {
             GameStateView view = session.getStateView(playerId);
             if (playerId.equals(view.currentPlayerId())
                     && view.validActions().contains(PlayerAction.FOLD)) {
+                cancelActionTimeout();
                 try {
                     session.handleAction(playerId, PlayerAction.FOLD);
                 } catch (Exception e) {
@@ -125,7 +142,7 @@ public class GameRoom {
         }
 
         broadcast(new OutboundMessage.PlayerLeft(playerName));
-        broadcastState();
+        broadcastStateWithTimer();
     }
 
     /** Returns true when no players are currently connected. */
@@ -142,11 +159,12 @@ public class GameRoom {
             return;
         }
 
+        cancelActionTimeout();
         Map<String, Integer> chipsBefore = chipSnapshot();
 
         try {
             session.handleAction(playerId, action);
-        } catch (IllegalStateException e) {
+        } catch (IllegalStateException | IllegalArgumentException e) {
             sendError(playerId, e.getMessage());
             return;
         }
@@ -155,7 +173,7 @@ public class GameRoom {
             broadcastHandResult(chipsBefore);
         }
 
-        broadcastState();
+        broadcastStateWithTimer();
     }
 
     /**
@@ -180,7 +198,18 @@ public class GameRoom {
             return;
         }
 
-        session = new GameSession(variant, config, active);
+        // Preserve dealer rotation across hands by finding the last dealer's
+        // position in the new active list (or -1 if this is the first hand).
+        int initialDealerPos = -1;
+        if (lastDealerPlayerId != null) {
+            for (int i = 0; i < active.size(); i++) {
+                if (active.get(i).getId().equals(lastDealerPlayerId)) {
+                    initialDealerPos = i;
+                    break;
+                }
+            }
+        }
+        session = new GameSession(variant, config, active, initialDealerPos);
 
         try {
             session.startHand();
@@ -190,7 +219,10 @@ public class GameRoom {
             return;
         }
 
-        broadcastState();
+        // Record dealer for next hand's rotation
+        lastDealerPlayerId = session.getPlayers().get(session.getDealerPosition()).getId();
+
+        broadcastStateWithTimer();
     }
 
     /**
@@ -204,14 +236,93 @@ public class GameRoom {
         for (Player p : session.getPlayers()) sessionIds.add(p.getId());
 
         for (Map.Entry<String, String> entry : playerToConnId.entrySet()) {
-            String pid   = entry.getKey();
+            String pid    = entry.getKey();
             String connId = entry.getValue();
             if (sessionIds.contains(pid)) {
                 GameStateView view = session.getStateView(pid);
                 sendTo(connId, new OutboundMessage.GameState(
-                        GameStateDto.from(view, session.getDealerPosition())));
+                        GameStateDto.from(view, session.getDealerPosition(), actionDeadlineMs)));
             }
         }
+    }
+
+    /**
+     * (Re)starts the action timer for the current player, then broadcasts state.
+     * Timer is scheduled first so that {@code actionDeadlineMs} is set before
+     * the state message goes out — clients therefore see the correct countdown.
+     */
+    private void broadcastStateWithTimer() {
+        if (session != null && isHandInProgress()) {
+            String pid = session.getCurrentPlayerId();
+            if (pid != null) scheduleActionTimeout(pid);
+            else cancelActionTimeout();
+        } else {
+            cancelActionTimeout();
+        }
+        broadcastState();
+    }
+
+    private void scheduleActionTimeout(String currentPlayerId) {
+        // Don't restart the timer if the same player is still acting
+        if (currentPlayerId.equals(timedPlayerId) && pendingTimerId != -1L) return;
+        cancelActionTimeout();
+
+        int timeoutSecs = config.actionTimeoutSeconds();
+        if (timeoutSecs <= 0) return;
+
+        timedPlayerId    = currentPlayerId;
+        actionDeadlineMs = System.currentTimeMillis() + timeoutSecs * 1000L;
+
+        // Use Vert.x timer so the callback runs on the event loop, then dispatch
+        // auto-act work to a managed worker thread — ensures proper Vert.x context
+        // for all downstream WebSocket sends.
+        pendingTimerId = vertx.setTimer(timeoutSecs * 1000L, timerId -> {
+            vertx.executeBlocking(() -> {
+                synchronized (GameRoom.this) {
+                    autoAct(currentPlayerId);
+                }
+                return null;
+            }, false);
+        });
+    }
+
+    private void cancelActionTimeout() {
+        if (pendingTimerId != -1L) {
+            vertx.cancelTimer(pendingTimerId);
+            pendingTimerId = -1L;
+        }
+        timedPlayerId    = null;
+        actionDeadlineMs = 0;
+    }
+
+    /**
+     * Called when the action timer fires.  Auto-checks if possible, otherwise folds.
+     * Must be called while holding {@code this} lock.
+     */
+    private void autoAct(String playerId) {
+        if (session == null || !isHandInProgress()) return;
+        if (!playerId.equals(session.getCurrentPlayerId())) return;
+
+        pendingTimerId   = -1L;
+        timedPlayerId    = null;
+        actionDeadlineMs = 0;
+
+        GameStateView view = session.getStateView(playerId);
+        PlayerAction autoAction = view.validActions().contains(PlayerAction.CHECK)
+                ? PlayerAction.CHECK : PlayerAction.FOLD;
+
+        Map<String, Integer> chipsBefore = chipSnapshot();
+        try {
+            session.handleAction(playerId, autoAction);
+        } catch (Exception e) {
+            LOG.warnf("Auto-act failed for %s: %s", playerId, e.getMessage());
+            return;
+        }
+
+        if (session.getCurrentStage() == GameStage.SHOWDOWN) {
+            broadcastHandResult(chipsBefore);
+        }
+        broadcastStateWithTimer();
     }
 
     /**
@@ -235,7 +346,7 @@ public class GameRoom {
             if (inSession) {
                 msgs.add(new OutboundMessage.GameState(
                         GameStateDto.from(session.getStateView(playerId),
-                                session.getDealerPosition())));
+                                session.getDealerPosition(), actionDeadlineMs)));
             }
         }
         return msgs;
