@@ -8,7 +8,7 @@ interface UseWebSocketResult {
   connectedPlayers: string[];
   connected: boolean;
   error: string | null;
-  lastHandResult: { winners: string[]; hands: Record<string, string> } | null;
+  lastHandResult: { winners: string[]; hands: Record<string, string>; pot: number } | null;
   sendAction: (action: ActionType, amount?: number) => void;
   startHand: () => void;
 }
@@ -21,6 +21,7 @@ export function useWebSocket(roomId: string, playerName: string): UseWebSocketRe
   const [lastHandResult, setLastHandResult] = useState<{
     winners: string[];
     hands: Record<string, string>;
+    pot: number;
   } | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
@@ -54,6 +55,10 @@ export function useWebSocket(roomId: string, playerName: string): UseWebSocketRe
       switch (msg.type) {
         case 'GAME_STATE':
           setGameState(msg.state);
+          // Clear the previous hand result when a new hand begins
+          if (msg.state.stage !== 'SHOWDOWN' && msg.state.handNumber > 0) {
+            setLastHandResult(null);
+          }
           break;
         case 'ERROR':
           setError(msg.message);
@@ -61,7 +66,7 @@ export function useWebSocket(roomId: string, playerName: string): UseWebSocketRe
           setTimeout(() => setError(null), 4000);
           break;
         case 'HAND_RESULT':
-          setLastHandResult({ winners: msg.winners, hands: msg.hands });
+          setLastHandResult({ winners: msg.winners, hands: msg.hands, pot: msg.pot });
           break;
         case 'PLAYER_JOINED':
           setConnectedPlayers(prev =>
@@ -75,6 +80,9 @@ export function useWebSocket(roomId: string, playerName: string): UseWebSocketRe
     };
 
     ws.onclose = () => {
+      // Ignore close events from a superseded connection (e.g. StrictMode remount
+      // closes the first WS after the second one has already taken over).
+      if (wsRef.current !== ws) return;
       setConnected(false);
       wsRef.current = null;
       if (!unmounted.current) {
@@ -83,6 +91,7 @@ export function useWebSocket(roomId: string, playerName: string): UseWebSocketRe
     };
 
     ws.onerror = () => {
+      if (wsRef.current !== ws) return;
       setError('Connection error — retrying…');
       ws.close();
     };

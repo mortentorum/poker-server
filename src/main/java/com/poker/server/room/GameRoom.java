@@ -69,10 +69,20 @@ public class GameRoom {
      */
     public synchronized int addPlayer(String playerId, String playerName,
                                       String connectionId) {
-        if (playerToConnId.containsKey(playerId)) {
-            // Reconnect — update connection ID only
+        // Check the players list (not just the connection map) so that a
+        // React StrictMode double-mount doesn't add the same player twice.
+        // On a quick disconnect/reconnect the player is still in `players`
+        // even though they were removed from `playerToConnId`.
+        if (findPlayerById(playerId) != null) {
+            // Reconnect — update connection ID and re-announce so other players
+            // see the player re-join after any PLAYER_LEFT that was broadcast
+            // when the previous connection closed (e.g. React StrictMode remount).
             playerToConnId.put(playerId, connectionId);
-            return seatOf(playerId);
+            int seat = seatOf(playerId);
+            broadcastExcluding(
+                    new OutboundMessage.PlayerJoined(playerName, seat),
+                    playerId);
+            return seat;
         }
 
         Player player = new Player(playerId, playerName, config.startingChips());
@@ -198,7 +208,8 @@ public class GameRoom {
             String connId = entry.getValue();
             if (sessionIds.contains(pid)) {
                 GameStateView view = session.getStateView(pid);
-                sendTo(connId, new OutboundMessage.GameState(GameStateDto.from(view)));
+                sendTo(connId, new OutboundMessage.GameState(
+                        GameStateDto.from(view, session.getDealerPosition())));
             }
         }
     }
@@ -223,7 +234,8 @@ public class GameRoom {
                     .anyMatch(p -> p.getId().equals(playerId));
             if (inSession) {
                 msgs.add(new OutboundMessage.GameState(
-                        GameStateDto.from(session.getStateView(playerId))));
+                        GameStateDto.from(session.getStateView(playerId),
+                                session.getDealerPosition())));
             }
         }
         return msgs;
@@ -252,10 +264,13 @@ public class GameRoom {
         Map<String, Integer> chipsAfter = chipSnapshot();
 
         List<String> winners = new ArrayList<>();
+        int totalPot = 0;
         for (Player p : session.getPlayers()) {
-            if (chipsAfter.getOrDefault(p.getId(), 0)
-                    > chipsBefore.getOrDefault(p.getId(), 0)) {
+            int before = chipsBefore.getOrDefault(p.getId(), 0);
+            int after  = chipsAfter.getOrDefault(p.getId(), 0);
+            if (after > before) {
                 winners.add(p.getName());
+                totalPot += (after - before);
             }
         }
 
@@ -279,7 +294,7 @@ public class GameRoom {
             }
         }
 
-        broadcast(new OutboundMessage.HandResult(winners, hands));
+        broadcast(new OutboundMessage.HandResult(winners, hands, totalPot));
     }
 
     private void broadcast(OutboundMessage message) {

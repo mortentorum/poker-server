@@ -26,9 +26,10 @@ public record GameStateDto(
         String stage,
         String currentPlayerId,
         List<String> validActions,
-        int handNumber
+        int handNumber,
+        int dealerSeatIndex
 ) {
-    public static GameStateDto from(GameStateView view) {
+    public static GameStateDto from(GameStateView view, int dealerSeatIndex) {
         List<PlayerView> pvs = view.players();
         List<PlayerViewDto> playerDtos = new java.util.ArrayList<>(pvs.size());
         for (int i = 0; i < pvs.size(); i++) {
@@ -48,7 +49,8 @@ public record GameStateDto(
                 view.stage().name(),
                 view.currentPlayerId(),
                 actions,
-                view.handNumber()
+                view.handNumber(),
+                dealerSeatIndex
         );
     }
 

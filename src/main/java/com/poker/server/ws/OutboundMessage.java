@@ -49,7 +49,7 @@ public sealed interface OutboundMessage
      * @param hands     playerName → hand description (e.g. "FULL_HOUSE"); empty on
      *                  fold wins
      */
-    record HandResult(List<String> winners, Map<String, String> hands)
+    record HandResult(List<String> winners, Map<String, String> hands, int pot)
             implements OutboundMessage {}
 
     /** Broadcast when a player connects to the room. */

@@ -10,7 +10,7 @@ interface Props {
   gameState: GameState;
   myId: string;
   isHost: boolean;
-  lastHandResult: { winners: string[]; hands: Record<string, string> } | null;
+  lastHandResult: { winners: string[]; hands: Record<string, string>; pot: number } | null;
   onAction: (action: ActionType, amount?: number) => void;
   onStartHand: () => void;
 }
@@ -53,10 +53,10 @@ export default function PokerTable({
 
         {/* ── Player seats ────────────────────────────────────────────── */}
         {gameState.players.map((player, idx) => {
-          const pos = SEAT_POSITIONS[idx % SEAT_POSITIONS.length];
-          // Simple dealer detection: first non-folded player after hypothetical
-          // dealer.  For now mark seat 0 as dealer on hand 1, rotates each hand.
-          const isDealer = idx === (gameState.handNumber - 1) % gameState.players.length;
+          // Rotate so the current player always appears at seat 0 (bottom centre)
+          const rotated = (idx - myIndex + gameState.players.length) % gameState.players.length;
+          const pos = SEAT_POSITIONS[rotated % SEAT_POSITIONS.length];
+          const isDealer = idx === gameState.dealerSeatIndex;
 
           return (
             <div
@@ -70,7 +70,7 @@ export default function PokerTable({
                 isMe={player.id === myId}
                 isDealer={isDealer && handInProgress}
                 handDescription={
-                  isShowdown && lastHandResult?.hands[player.name]
+                  (isShowdown || lastHandResult != null) && lastHandResult?.hands[player.name]
                     ? lastHandResult.hands[player.name]
                     : undefined
                 }
@@ -99,8 +99,8 @@ export default function PokerTable({
             )}
           </div>
 
-          {/* Pot */}
-          {gameState.pot > 0 && <PotDisplay pot={gameState.pot} />}
+          {/* Pot — always shown once a hand has started */}
+          {gameState.handNumber > 0 && <PotDisplay pot={gameState.pot} />}
 
           {/* Start hand / winner banner */}
           {waitingToStart || (!handInProgress && !isShowdown) ? (
@@ -115,7 +115,20 @@ export default function PokerTable({
 
           {isShowdown && lastHandResult && (
             <div className="winner-banner">
-              🏆 {lastHandResult.winners.join(', ')} wins!
+              <div className="winner-banner__title">
+                {lastHandResult.winners.join(' & ')} win{lastHandResult.winners.length === 1 ? 's' : ''}
+                {' '}
+                <span className="winner-banner__pot">{lastHandResult.pot} chips</span>
+              </div>
+              {Object.entries(lastHandResult.hands).length > 0 && (
+                <div className="winner-banner__hands">
+                  {Object.entries(lastHandResult.hands).map(([name, rank]) => (
+                    <span key={name} className="winner-banner__hand">
+                      {name}: {rank.replace(/_/g, ' ')}
+                    </span>
+                  ))}
+                </div>
+              )}
               {isHost && (
                 <button className="start-btn start-btn--next" onClick={onStartHand}>
                   Next hand

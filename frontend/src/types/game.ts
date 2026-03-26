@@ -30,6 +30,7 @@ export interface GameState {
   currentPlayerId: string | null;
   validActions: ActionType[];
   handNumber: number;
+  dealerSeatIndex: number;
 }
 
 // ── Wire protocol ─────────────────────────────────────────────────────────────
@@ -42,7 +43,7 @@ export type InboundMessage =
 export type OutboundMessage =
   | { type: 'GAME_STATE'; state: GameState }
   | { type: 'ERROR'; message: string }
-  | { type: 'HAND_RESULT'; winners: string[]; hands: Record<string, string> }
+  | { type: 'HAND_RESULT'; winners: string[]; hands: Record<string, string>; pot: number }
   | { type: 'PLAYER_JOINED'; playerName: string; seatNumber: number }
   | { type: 'PLAYER_LEFT'; playerName: string };
 
