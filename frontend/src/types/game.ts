@@ -37,24 +37,36 @@ export interface GameState {
   actionDeadlineMs: number; // epoch ms when current turn expires; 0 = no timer
 }
 
+export interface ScoreEntry {
+  playerId: string;
+  name: string;
+  chips: number;
+  totalBuyins: number;
+  connected: boolean;
+  canRebuy: boolean;
+}
+
 // ── Wire protocol ─────────────────────────────────────────────────────────────
 
 export type InboundMessage =
   | { type: 'ACTION'; action: 'FOLD' | 'CHECK' | 'CALL' | 'ALL_IN' }
   | { type: 'ACTION'; action: 'RAISE'; amount: number }
-  | { type: 'START_HAND' };
+  | { type: 'START_HAND' }
+  | { type: 'REBUY' };
 
 export type OutboundMessage =
   | { type: 'GAME_STATE'; state: GameState }
   | { type: 'ERROR'; message: string }
   | { type: 'HAND_RESULT'; winners: string[]; hands: Record<string, string>; pot: number }
   | { type: 'PLAYER_JOINED'; playerName: string; seatNumber: number }
-  | { type: 'PLAYER_LEFT'; playerName: string };
+  | { type: 'PLAYER_LEFT'; playerName: string }
+  | { type: 'SCOREBOARD'; roomName: string; entries: ScoreEntry[] };
 
 // ── Lobby types ───────────────────────────────────────────────────────────────
 
 export interface RoomSummary {
   roomId: string;
+  roomName: string;
   playerCount: number;
   maxPlayers: number;
   variant: string;

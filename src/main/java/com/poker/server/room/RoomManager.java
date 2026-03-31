@@ -35,12 +35,13 @@ public class RoomManager {
 
     // ── Public API ────────────────────────────────────────────────────────────
 
-    public String createRoom(GameConfig config, String hostPlayerId) {
+    public String createRoom(GameConfig config, String hostPlayerId, String roomName) {
         String roomId = generateRoomId();
-        GameRoom room = new GameRoom(roomId, config, variant, hostPlayerId,
+        String effectiveName = (roomName == null || roomName.isBlank()) ? roomId : roomName.strip();
+        GameRoom room = new GameRoom(roomId, effectiveName, config, variant, hostPlayerId,
                 objectMapper, openConnections, vertx);
         rooms.put(roomId, room);
-        LOG.infof("Room %s created by %s", roomId, hostPlayerId);
+        LOG.infof("Room %s ('%s') created by %s", roomId, effectiveName, hostPlayerId);
         return roomId;
     }
 

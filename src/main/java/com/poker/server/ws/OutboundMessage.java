@@ -18,6 +18,7 @@ import java.util.Map;
  * { "type": "HAND_RESULT",  "winners": […], "hands": {…} }
  * { "type": "PLAYER_JOINED","playerName": "Bob", "seatNumber": 2 }
  * { "type": "PLAYER_LEFT",  "playerName": "Bob" }
+ * { "type": "SCOREBOARD",   "roomName": "…", "entries": […] }
  * </pre>
  */
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type",
@@ -28,13 +29,15 @@ import java.util.Map;
         @JsonSubTypes.Type(value = OutboundMessage.HandResult.class,   name = "HAND_RESULT"),
         @JsonSubTypes.Type(value = OutboundMessage.PlayerJoined.class, name = "PLAYER_JOINED"),
         @JsonSubTypes.Type(value = OutboundMessage.PlayerLeft.class,   name = "PLAYER_LEFT"),
+        @JsonSubTypes.Type(value = OutboundMessage.Scoreboard.class,   name = "SCOREBOARD"),
 })
 public sealed interface OutboundMessage
         permits OutboundMessage.GameState,
                 OutboundMessage.Error,
                 OutboundMessage.HandResult,
                 OutboundMessage.PlayerJoined,
-                OutboundMessage.PlayerLeft {
+                OutboundMessage.PlayerLeft,
+                OutboundMessage.Scoreboard {
 
     /** Full game state personalised for one player. */
     record GameState(GameStateDto state) implements OutboundMessage {}
@@ -57,4 +60,25 @@ public sealed interface OutboundMessage
 
     /** Broadcast when a player disconnects from the room. */
     record PlayerLeft(String playerName) implements OutboundMessage {}
+
+    /**
+     * One row in the room scoreboard.
+     *
+     * @param playerId     stable player identifier
+     * @param name         display name
+     * @param chips        current chip count
+     * @param totalBuyins  total chips ever bought in (initial stack + all rebuys)
+     * @param connected    whether the player is currently connected
+     * @param canRebuy     true when player may rebuy right now (no hand running, chips below starting stack)
+     */
+    record ScoreEntry(String playerId, String name, int chips, int totalBuyins,
+                      boolean connected, boolean canRebuy) {}
+
+    /**
+     * Broadcast whenever the scoreboard changes — player join/leave, hand end, rebuy.
+     *
+     * @param roomName human-readable room name (may equal roomId if none was set)
+     * @param entries  one entry per player who has ever joined the room
+     */
+    record Scoreboard(String roomName, List<ScoreEntry> entries) implements OutboundMessage {}
 }

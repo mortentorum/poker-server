@@ -18,10 +18,10 @@ import java.util.*;
  * connections for all players.
  *
  * <p>Connections are tracked by <em>connection ID</em> (a stable string from
- * {@link WebSocketConnection#id()}) rather than the CDI proxy object.  All
- * outbound sends go through {@link OpenConnections} which holds the actual
- * (non-proxy) connection instances, so messages always reach the right socket
- * regardless of which connection's CDI scope is currently active.
+ * {@link io.quarkus.websockets.next.WebSocketConnection#id()}) rather than the
+ * CDI proxy object.  All outbound sends go through {@link OpenConnections} which
+ * holds the actual (non-proxy) connection instances, so messages always reach the
+ * right socket regardless of which connection's CDI scope is currently active.
  *
  * <p>All mutations are {@code synchronized} on {@code this}.
  */
@@ -30,6 +30,7 @@ public class GameRoom {
     private static final Logger LOG = Logger.getLogger(GameRoom.class);
 
     private final String roomId;
+    private final String roomName;
     private final GameConfig config;
     private final GameVariant variant;
     private final String hostPlayerId;
@@ -42,6 +43,12 @@ public class GameRoom {
 
     /** Maps player ID → WebSocket connection ID. */
     private final Map<String, String> playerToConnId = new LinkedHashMap<>();
+
+    /**
+     * Total chips ever bought in per player (initial stack + all rebuys).
+     * Populated when a player first joins; incremented on each rebuy.
+     */
+    private final Map<String, Integer> playerTotalBuyins = new LinkedHashMap<>();
 
     /** Active game session — null until the first hand starts. */
     private GameSession session;
@@ -62,10 +69,11 @@ public class GameRoom {
 
     // ── Constructor ───────────────────────────────────────────────────────────
 
-    public GameRoom(String roomId, GameConfig config, GameVariant variant,
+    public GameRoom(String roomId, String roomName, GameConfig config, GameVariant variant,
                     String hostPlayerId, ObjectMapper objectMapper,
                     OpenConnections openConnections, Vertx vertx) {
         this.roomId          = roomId;
+        this.roomName        = roomName;
         this.config          = config;
         this.variant         = variant;
         this.hostPlayerId    = hostPlayerId;
@@ -85,32 +93,27 @@ public class GameRoom {
      */
     public synchronized int addPlayer(String playerId, String playerName,
                                       String connectionId) {
-        // Check the players list (not just the connection map) so that a
-        // React StrictMode double-mount doesn't add the same player twice.
-        // On a quick disconnect/reconnect the player is still in `players`
-        // even though they were removed from `playerToConnId`.
         if (findPlayerById(playerId) != null) {
-            // Reconnect — update connection ID and re-announce so other players
-            // see the player re-join after any PLAYER_LEFT that was broadcast
-            // when the previous connection closed (e.g. React StrictMode remount).
+            // Reconnect — update connection ID and re-announce
             playerToConnId.put(playerId, connectionId);
             int seat = seatOf(playerId);
             broadcastExcluding(
                     new OutboundMessage.PlayerJoined(playerName, seat),
                     playerId);
+            broadcastScoreboardExcluding(playerId);
             return seat;
         }
 
         Player player = new Player(playerId, playerName, config.startingChips());
         players.add(player);
         playerToConnId.put(playerId, connectionId);
+        playerTotalBuyins.put(playerId, config.startingChips());
         int seatNumber = players.size() - 1;
 
-        // Broadcast to everyone who was already connected (all entries except
-        // the one we just added)
         broadcastExcluding(
                 new OutboundMessage.PlayerJoined(playerName, seatNumber),
                 playerId);
+        broadcastScoreboardExcluding(playerId);
 
         return seatNumber;
     }
@@ -142,6 +145,7 @@ public class GameRoom {
         }
 
         broadcast(new OutboundMessage.PlayerLeft(playerName));
+        broadcastScoreboard();
         broadcastStateWithTimer();
     }
 
@@ -198,8 +202,6 @@ public class GameRoom {
             return;
         }
 
-        // Preserve dealer rotation across hands by finding the last dealer's
-        // position in the new active list (or -1 if this is the first hand).
         int initialDealerPos = -1;
         if (lastDealerPlayerId != null) {
             for (int i = 0; i < active.size(); i++) {
@@ -219,10 +221,37 @@ public class GameRoom {
             return;
         }
 
-        // Record dealer for next hand's rotation
         lastDealerPlayerId = session.getPlayers().get(session.getDealerPosition()).getId();
 
+        // Scoreboard canRebuy goes false once a hand is in progress
+        broadcastScoreboard();
         broadcastStateWithTimer();
+    }
+
+    /**
+     * Tops up a player's stack to the starting amount.
+     * Only allowed between hands when chips are below the starting amount.
+     */
+    public synchronized void handleRebuy(String playerId) {
+        if (isHandInProgress()) {
+            sendError(playerId, "Cannot rebuy while a hand is in progress");
+            return;
+        }
+        Player player = findPlayerById(playerId);
+        if (player == null || !playerToConnId.containsKey(playerId)) {
+            sendError(playerId, "Player not found");
+            return;
+        }
+        if (player.getChips() >= config.startingChips()) {
+            sendError(playerId, "Your stack is already at or above the starting amount");
+            return;
+        }
+
+        int rebuyAmount = config.startingChips() - player.getChips();
+        player.addChips(rebuyAmount);
+        playerTotalBuyins.merge(playerId, rebuyAmount, Integer::sum);
+
+        broadcastScoreboard();
     }
 
     /**
@@ -247,10 +276,48 @@ public class GameRoom {
     }
 
     /**
-     * (Re)starts the action timer for the current player, then broadcasts state.
-     * Timer is scheduled first so that {@code actionDeadlineMs} is set before
-     * the state message goes out — clients therefore see the correct countdown.
+     * Returns the sequence of messages delivered to a player immediately after
+     * their connection is established.
      */
+    public synchronized List<OutboundMessage> getInitialMessagesFor(String playerId) {
+        List<OutboundMessage> msgs = new ArrayList<>();
+        for (int i = 0; i < players.size(); i++) {
+            msgs.add(new OutboundMessage.PlayerJoined(players.get(i).getName(), i));
+        }
+        msgs.add(buildScoreboardMessage());
+        if (session != null) {
+            boolean inSession = session.getPlayers().stream()
+                    .anyMatch(p -> p.getId().equals(playerId));
+            if (inSession) {
+                msgs.add(new OutboundMessage.GameState(
+                        GameStateDto.from(session.getStateView(playerId),
+                                session.getDealerPosition(), actionDeadlineMs)));
+            }
+        }
+        return msgs;
+    }
+
+    // ── Accessors ─────────────────────────────────────────────────────────────
+
+    public String getRoomId()       { return roomId; }
+    public String getRoomName()     { return roomName; }
+    public GameConfig getConfig()   { return config; }
+    public String getHostPlayerId() { return hostPlayerId; }
+
+    public synchronized int getPlayerCount()       { return players.size(); }
+    public synchronized List<String> getPlayerNames() {
+        return players.stream().map(Player::getName).toList();
+    }
+
+    public synchronized boolean isHandInProgress() {
+        if (session == null) return false;
+        GameStage stage = session.getCurrentStage();
+        return stage != null && stage != GameStage.SHOWDOWN;
+    }
+
+    // ── Internal helpers ──────────────────────────────────────────────────────
+
+    /** (Re)schedules the action timer, then broadcasts state. */
     private void broadcastStateWithTimer() {
         if (session != null && isHandInProgress()) {
             String pid = session.getCurrentPlayerId();
@@ -263,7 +330,6 @@ public class GameRoom {
     }
 
     private void scheduleActionTimeout(String currentPlayerId) {
-        // Don't restart the timer if the same player is still acting
         if (currentPlayerId.equals(timedPlayerId) && pendingTimerId != -1L) return;
         cancelActionTimeout();
 
@@ -273,9 +339,6 @@ public class GameRoom {
         timedPlayerId    = currentPlayerId;
         actionDeadlineMs = System.currentTimeMillis() + timeoutSecs * 1000L;
 
-        // Use Vert.x timer so the callback runs on the event loop, then dispatch
-        // auto-act work to a managed worker thread — ensures proper Vert.x context
-        // for all downstream WebSocket sends.
         pendingTimerId = vertx.setTimer(timeoutSecs * 1000L, timerId -> {
             vertx.executeBlocking(() -> {
                 synchronized (GameRoom.this) {
@@ -295,10 +358,6 @@ public class GameRoom {
         actionDeadlineMs = 0;
     }
 
-    /**
-     * Called when the action timer fires.  Auto-checks if possible, otherwise folds.
-     * Must be called while holding {@code this} lock.
-     */
     private void autoAct(String playerId) {
         if (session == null || !isHandInProgress()) return;
         if (!playerId.equals(session.getCurrentPlayerId())) return;
@@ -324,52 +383,6 @@ public class GameRoom {
         }
         broadcastStateWithTimer();
     }
-
-    /**
-     * Returns the sequence of messages that should be delivered to a player
-     * immediately after their connection is established:
-     * <ol>
-     *   <li>One {@code PLAYER_JOINED} per player already in the room (including
-     *       the newly joined player themselves) so the client can build its
-     *       player list without waiting for a hand to start.</li>
-     *   <li>A {@code GAME_STATE} if a hand is already in progress.</li>
-     * </ol>
-     */
-    public synchronized List<OutboundMessage> getInitialMessagesFor(String playerId) {
-        List<OutboundMessage> msgs = new ArrayList<>();
-        for (int i = 0; i < players.size(); i++) {
-            msgs.add(new OutboundMessage.PlayerJoined(players.get(i).getName(), i));
-        }
-        if (session != null) {
-            boolean inSession = session.getPlayers().stream()
-                    .anyMatch(p -> p.getId().equals(playerId));
-            if (inSession) {
-                msgs.add(new OutboundMessage.GameState(
-                        GameStateDto.from(session.getStateView(playerId),
-                                session.getDealerPosition(), actionDeadlineMs)));
-            }
-        }
-        return msgs;
-    }
-
-    // ── Accessors ─────────────────────────────────────────────────────────────
-
-    public String getRoomId()       { return roomId; }
-    public GameConfig getConfig()   { return config; }
-    public String getHostPlayerId() { return hostPlayerId; }
-
-    public synchronized int getPlayerCount()       { return players.size(); }
-    public synchronized List<String> getPlayerNames() {
-        return players.stream().map(Player::getName).toList();
-    }
-
-    public synchronized boolean isHandInProgress() {
-        if (session == null) return false;
-        GameStage stage = session.getCurrentStage();
-        return stage != null && stage != GameStage.SHOWDOWN;
-    }
-
-    // ── Internal helpers ──────────────────────────────────────────────────────
 
     private void broadcastHandResult(Map<String, Integer> chipsBefore) {
         Map<String, Integer> chipsAfter = chipSnapshot();
@@ -406,6 +419,38 @@ public class GameRoom {
         }
 
         broadcast(new OutboundMessage.HandResult(winners, hands, totalPot));
+        // Hand is over — canRebuy may now be true for some players
+        broadcastScoreboard();
+    }
+
+    private OutboundMessage.Scoreboard buildScoreboardMessage() {
+        boolean inProgress = isHandInProgress();
+        List<OutboundMessage.ScoreEntry> entries = players.stream()
+                .map(p -> new OutboundMessage.ScoreEntry(
+                        p.getId(),
+                        p.getName(),
+                        p.getChips(),
+                        playerTotalBuyins.getOrDefault(p.getId(), config.startingChips()),
+                        playerToConnId.containsKey(p.getId()),
+                        !inProgress && p.getChips() < config.startingChips()
+                ))
+                .toList();
+        return new OutboundMessage.Scoreboard(roomName, entries);
+    }
+
+    private void broadcastScoreboard() {
+        broadcast(buildScoreboardMessage());
+    }
+
+    /** Broadcast scoreboard to all players except one (used when a new player joins). */
+    private void broadcastScoreboardExcluding(String excludePlayerId) {
+        String json = toJson(buildScoreboardMessage());
+        if (json == null) return;
+        for (Map.Entry<String, String> entry : playerToConnId.entrySet()) {
+            if (!entry.getKey().equals(excludePlayerId)) {
+                sendRaw(entry.getValue(), json);
+            }
+        }
     }
 
     private void broadcast(OutboundMessage message) {

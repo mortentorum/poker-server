@@ -1,0 +1,102 @@
+.scoreboard {
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin: 0 auto;
+  max-width: 480px;
+  width: 100%;
+}
+
+.scoreboard__title {
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.5);
+  margin: 0 0 10px;
+}
+
+.scoreboard__table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.scoreboard__th {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.4);
+  padding: 0 6px 6px;
+  text-align: left;
+}
+
+.scoreboard__th--num,
+.scoreboard__td--num {
+  text-align: right;
+}
+
+.scoreboard__th--action,
+.scoreboard__td--action {
+  text-align: right;
+  width: 70px;
+}
+
+.scoreboard__row {
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.scoreboard__row--me {
+  color: #ffd700;
+}
+
+.scoreboard__row--away {
+  opacity: 0.5;
+}
+
+.scoreboard__td {
+  font-size: 0.9rem;
+  padding: 6px 6px;
+  vertical-align: middle;
+}
+
+.scoreboard__td--name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.scoreboard__dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.scoreboard__dot--on  { background: #4caf50; }
+.scoreboard__dot--off { background: #f44336; }
+
+.scoreboard__you {
+  font-size: 0.75rem;
+  color: rgba(255, 215, 0, 0.6);
+}
+
+.scoreboard__net--pos { color: #4caf50; }
+.scoreboard__net--neg { color: #f44336; }
+
+.scoreboard__rebuy-btn {
+  background: #2e7d32;
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+  padding: 3px 10px;
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.scoreboard__rebuy-btn:hover {
+  background: #388e3c;
+}

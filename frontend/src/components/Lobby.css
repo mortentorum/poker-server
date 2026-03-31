@@ -172,11 +172,16 @@
   gap: 2px;
 }
 
-.lobby__room-id {
+.lobby__room-name {
   font-size: 1rem;
   font-weight: bold;
   color: #f5d060;
-  letter-spacing: 0.08em;
+}
+
+.lobby__room-id {
+  font-size: 0.78rem;
+  color: #888;
+  letter-spacing: 0.06em;
 }
 
 .lobby__room-meta {

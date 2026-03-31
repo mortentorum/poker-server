@@ -3,8 +3,7 @@
 .game-screen {
   display: flex;
   flex-direction: column;
-  height: 100vh;
-  overflow: hidden;
+  min-height: 100vh;
   position: relative;
 }
 
@@ -22,12 +21,21 @@
 }
 
 .game-header__room {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
   font-size: 0.9rem;
   color: #aaa;
 }
 
-.game-header__room strong {
+.game-header__room-name {
   color: #f5d060;
+  font-weight: 600;
+}
+
+.game-header__room-id {
+  font-size: 0.75rem;
+  color: #666;
   letter-spacing: 0.06em;
 }
 
@@ -110,6 +118,15 @@
   font-size: 0.85rem;
   font-weight: normal;
   color: #888;
+}
+
+/* ── Scoreboard panel ────────────────────────────────────────────────────── */
+
+.game-screen > .scoreboard {
+  flex-shrink: 0;
+  padding: 12px 16px 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(0, 0, 0, 0.25);
 }
 
 /* ── Pre-game waiting room ───────────────────────────────────────────────── */

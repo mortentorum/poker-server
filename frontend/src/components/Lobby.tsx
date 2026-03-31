@@ -3,7 +3,7 @@ import type { GameConfig, RoomSummary } from '../types/game';
 import './Lobby.css';
 
 interface Props {
-  onJoin: (roomId: string, playerName: string, isHost: boolean) => void;
+  onJoin: (roomId: string, playerName: string, isHost: boolean, roomName: string) => void;
 }
 
 const DEFAULT_CONFIG: GameConfig = {
@@ -14,7 +14,8 @@ const DEFAULT_CONFIG: GameConfig = {
 };
 
 export default function Lobby({ onJoin }: Props) {
-  const [playerName, setPlayerName] = useState('');
+  const [playerName, setPlayerName]   = useState('');
+  const [roomName, setRoomName]       = useState('');
   const [joinRoomId, setJoinRoomId]   = useState('');
   const [rooms, setRooms]             = useState<RoomSummary[]>([]);
   const [error, setError]             = useState<string | null>(null);
@@ -44,24 +45,28 @@ export default function Lobby({ onJoin }: Props) {
       const res = await fetch('/api/lobby/create', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ hostName: playerName.trim(), config }),
+        body: JSON.stringify({
+          hostName: playerName.trim(),
+          config,
+          roomName: roomName.trim() || null,
+        }),
       });
       if (!res.ok) {
         const body = await res.json() as { error?: string };
         setError(body.error ?? 'Failed to create room');
         return;
       }
-      const { roomId } = await res.json() as { roomId: string };
-      onJoin(roomId, playerName.trim(), true);
+      const { roomId, roomName: createdName } = await res.json() as { roomId: string; roomName: string };
+      onJoin(roomId, playerName.trim(), true, createdName);
     } catch (e) {
       setError(String(e));
     }
   }
 
-  function handleJoin(roomId: string) {
+  function handleJoin(roomId: string, rName: string) {
     if (!playerName.trim()) { setError('Enter your name first'); return; }
     setError(null);
-    onJoin(roomId, playerName.trim(), false);
+    onJoin(roomId, playerName.trim(), false, rName);
   }
 
   return (
@@ -92,6 +97,17 @@ export default function Lobby({ onJoin }: Props) {
 
           {showAdvanced && (
             <div className="lobby__settings">
+              <label>
+                Room name (optional)
+                <input
+                  type="text"
+                  className="lobby__input lobby__input--sm"
+                  value={roomName}
+                  maxLength={40}
+                  placeholder="Auto-generated if empty"
+                  onChange={e => setRoomName(e.target.value)}
+                />
+              </label>
               <label>
                 Starting chips
                 <input
@@ -160,7 +176,7 @@ export default function Lobby({ onJoin }: Props) {
             />
             <button
               className="lobby__btn"
-              onClick={() => handleJoin(joinRoomId)}
+              onClick={() => handleJoin(joinRoomId, joinRoomId)}
               disabled={!joinRoomId.trim()}
             >
               Join
@@ -176,6 +192,7 @@ export default function Lobby({ onJoin }: Props) {
           {rooms.map(room => (
             <div key={room.roomId} className="lobby__room">
               <div className="lobby__room-info">
+                <span className="lobby__room-name">{room.roomName}</span>
                 <span className="lobby__room-id">{room.roomId}</span>
                 <span className="lobby__room-meta">
                   {room.playerCount}/{room.maxPlayers} players · {room.blinds} blinds
@@ -190,7 +207,7 @@ export default function Lobby({ onJoin }: Props) {
               </div>
               <button
                 className="lobby__btn lobby__btn--sm"
-                onClick={() => handleJoin(room.roomId)}
+                onClick={() => handleJoin(room.roomId, room.roomName)}
               >
                 Join
               </button>

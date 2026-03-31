@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import Lobby from './components/Lobby';
 import PokerTable from './components/PokerTable';
+import Scoreboard from './components/Scoreboard';
 import { useWebSocket } from './hooks/useWebSocket';
 import './App.css';
 
 type Screen =
   | { name: 'lobby' }
-  | { name: 'game'; roomId: string; playerName: string; isHost: boolean };
+  | { name: 'game'; roomId: string; playerName: string; isHost: boolean; roomName: string };
 
 const SESSION_KEY = 'poker_session';
 
@@ -23,8 +24,8 @@ function loadSession(): Screen {
 export default function App() {
   const [screen, setScreen] = useState<Screen>(loadSession);
 
-  function handleJoin(roomId: string, playerName: string, isHost: boolean) {
-    const next: Screen = { name: 'game', roomId, playerName, isHost };
+  function handleJoin(roomId: string, playerName: string, isHost: boolean, roomName: string) {
+    const next: Screen = { name: 'game', roomId, playerName, isHost, roomName };
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(next));
     setScreen(next);
   }
@@ -43,6 +44,7 @@ export default function App() {
       roomId={screen.roomId}
       playerName={screen.playerName}
       isHost={screen.isHost}
+      initialRoomName={screen.roomName}
       onLeave={handleLeave}
     />
   );
@@ -54,19 +56,26 @@ interface GameScreenProps {
   roomId: string;
   playerName: string;
   isHost: boolean;
+  initialRoomName: string;
   onLeave: () => void;
 }
 
-function GameScreen({ roomId, playerName, isHost, onLeave }: GameScreenProps) {
+function GameScreen({ roomId, playerName, isHost, initialRoomName, onLeave }: GameScreenProps) {
   const {
     gameState,
     connectedPlayers,
+    scoreboard,
+    roomName,
     connected,
     error,
     lastHandResult,
     sendAction,
     startHand,
+    sendRebuy,
   } = useWebSocket(roomId, playerName);
+
+  // roomName from server supersedes what was set at create/join time
+  const displayName = roomName !== roomId ? roomName : initialRoomName;
 
   const handInProgress = gameState !== null &&
     gameState.stage !== 'SHOWDOWN' &&
@@ -76,9 +85,12 @@ function GameScreen({ roomId, playerName, isHost, onLeave }: GameScreenProps) {
     <div className="game-screen">
       {/* ── Header ──────────────────────────────────────────────────────── */}
       <header className="game-header">
-        <span className="game-header__room">
-          Room: <strong>{roomId}</strong>
-        </span>
+        <div className="game-header__room">
+          <span className="game-header__room-name">{displayName}</span>
+          {displayName !== roomId && (
+            <span className="game-header__room-id">{roomId}</span>
+          )}
+        </div>
         <div className="game-header__status">
           <span className={`conn-dot ${connected ? 'conn-dot--on' : 'conn-dot--off'}`} />
           {connected ? 'Connected' : 'Reconnecting…'}
@@ -124,6 +136,13 @@ function GameScreen({ roomId, playerName, isHost, onLeave }: GameScreenProps) {
           onStartHand={startHand}
         />
       )}
+
+      {/* ── Scoreboard ───────────────────────────────────────────────────── */}
+      <Scoreboard
+        entries={scoreboard}
+        myId={playerName}
+        onRebuy={sendRebuy}
+      />
     </div>
   );
 }

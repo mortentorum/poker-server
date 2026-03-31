@@ -30,14 +30,15 @@ public class LobbyResource {
     // ── Request / response records ────────────────────────────────────────────
 
     /** POST /api/lobby/create — request body */
-    public record CreateRoomRequest(String hostName, GameConfig config) {}
+    public record CreateRoomRequest(String hostName, GameConfig config, String roomName) {}
 
     /** POST /api/lobby/create — response body */
-    public record CreateRoomResponse(String roomId) {}
+    public record CreateRoomResponse(String roomId, String roomName) {}
 
     /** GET /api/lobby/rooms — one entry per room */
     public record RoomSummary(
             String roomId,
+            String roomName,
             int playerCount,
             int maxPlayers,
             String variant,
@@ -48,6 +49,7 @@ public class LobbyResource {
     /** GET /api/lobby/rooms/{roomId} — detailed view */
     public record RoomDetail(
             String roomId,
+            String roomName,
             List<String> playerNames,
             int startingChips,
             String blinds,
@@ -76,9 +78,9 @@ public class LobbyResource {
         }
 
         try {
-            // hostName is used as the host's player ID (same as WebSocket path param)
-            String roomId = roomManager.createRoom(req.config(), req.hostName());
-            return Response.ok(new CreateRoomResponse(roomId)).build();
+            String roomId = roomManager.createRoom(req.config(), req.hostName(), req.roomName());
+            GameRoom room = roomManager.getRoom(roomId);
+            return Response.ok(new CreateRoomResponse(roomId, room.getRoomName())).build();
         } catch (IllegalArgumentException e) {
             return Response.status(Response.Status.BAD_REQUEST)
                     .entity("{\"error\":\"" + e.getMessage() + "\"}")
@@ -115,6 +117,7 @@ public class LobbyResource {
         GameConfig cfg = room.getConfig();
         return new RoomSummary(
                 room.getRoomId(),
+                room.getRoomName(),
                 room.getPlayerCount(),
                 8,
                 "TEXAS_HOLDEM",
@@ -127,6 +130,7 @@ public class LobbyResource {
         GameConfig cfg = room.getConfig();
         return new RoomDetail(
                 room.getRoomId(),
+                room.getRoomName(),
                 room.getPlayerNames(),
                 cfg.startingChips(),
                 cfg.smallBlind() + "/" + cfg.bigBlind(),

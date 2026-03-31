@@ -134,6 +134,7 @@ public class PokerWebSocket {
         switch (msg.type()) {
             case "START_HAND" -> room.startHand(playerId);
             case "ACTION"     -> handleAction(room, playerId, msg);
+            case "REBUY"      -> room.handleRebuy(playerId);
             default           -> sendErrorSync("Unknown message type: " + msg.type());
         }
     }

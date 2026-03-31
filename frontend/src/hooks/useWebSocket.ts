@@ -1,21 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ActionType, GameState, InboundMessage, OutboundMessage } from '../types/game';
+import type { ActionType, GameState, InboundMessage, OutboundMessage, ScoreEntry } from '../types/game';
 
 const RECONNECT_DELAY_MS = 3000;
 
 interface UseWebSocketResult {
   gameState: GameState | null;
   connectedPlayers: string[];
+  scoreboard: ScoreEntry[];
+  roomName: string;
   connected: boolean;
   error: string | null;
   lastHandResult: { winners: string[]; hands: Record<string, string>; pot: number } | null;
   sendAction: (action: ActionType, amount?: number) => void;
   startHand: () => void;
+  sendRebuy: () => void;
 }
 
 export function useWebSocket(roomId: string, playerName: string): UseWebSocketResult {
   const [gameState, setGameState] = useState<GameState | null>(null);
   const [connectedPlayers, setConnectedPlayers] = useState<string[]>([]);
+  const [scoreboard, setScoreboard] = useState<ScoreEntry[]>([]);
+  const [roomName, setRoomName] = useState<string>(roomId);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastHandResult, setLastHandResult] = useState<{
@@ -76,6 +81,10 @@ export function useWebSocket(roomId: string, playerName: string): UseWebSocketRe
         case 'PLAYER_LEFT':
           setConnectedPlayers(prev => prev.filter(n => n !== msg.playerName));
           break;
+        case 'SCOREBOARD':
+          setScoreboard(msg.entries);
+          setRoomName(msg.roomName);
+          break;
       }
     };
 
@@ -128,5 +137,13 @@ export function useWebSocket(roomId: string, playerName: string): UseWebSocketRe
     send({ type: 'START_HAND' });
   }, [send]);
 
-  return { gameState, connectedPlayers, connected, error, lastHandResult, sendAction, startHand };
+  const sendRebuy = useCallback(() => {
+    send({ type: 'REBUY' });
+  }, [send]);
+
+  return {
+    gameState, connectedPlayers, scoreboard, roomName,
+    connected, error, lastHandResult,
+    sendAction, startHand, sendRebuy,
+  };
 }
