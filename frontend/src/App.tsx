@@ -113,36 +113,40 @@ function GameScreen({ roomId, playerName, isHost, initialRoomName, onLeave }: Ga
         </div>
       )}
 
-      {/* ── Pre-game waiting room ─────────────────────────────────────────── */}
-      {!handInProgress && gameState === null && (
-        <WaitingRoom
-          roomId={roomId}
-          playerName={playerName}
-          isHost={isHost}
-          players={connectedPlayers}
-          onStartHand={startHand}
-        />
-      )}
+      {/* ── Main area + right sidebar ────────────────────────────────────── */}
+      <div className="game-area">
+        <div className="game-area__main">
+          {!handInProgress && gameState === null && (
+            <WaitingRoom
+              roomId={roomId}
+              roomName={displayName}
+              playerName={playerName}
+              isHost={isHost}
+              players={connectedPlayers}
+              onStartHand={startHand}
+            />
+          )}
+          {gameState !== null && (
+            <PokerTable
+              gameState={gameState}
+              myId={playerName}
+              isHost={isHost}
+              connectedPlayers={connectedPlayers}
+              lastHandResult={lastHandResult}
+              onAction={sendAction}
+              onStartHand={startHand}
+            />
+          )}
+        </div>
 
-      {/* ── Poker table (hand in progress or showdown) ───────────────────── */}
-      {gameState !== null && (
-        <PokerTable
-          gameState={gameState}
-          myId={playerName}
-          isHost={isHost}
-          connectedPlayers={connectedPlayers}
-          lastHandResult={lastHandResult}
-          onAction={sendAction}
-          onStartHand={startHand}
-        />
-      )}
-
-      {/* ── Scoreboard ───────────────────────────────────────────────────── */}
-      <Scoreboard
-        entries={scoreboard}
-        myId={playerName}
-        onRebuy={sendRebuy}
-      />
+        <div className="game-area__sidebar">
+          <Scoreboard
+            entries={scoreboard}
+            myId={playerName}
+            onRebuy={sendRebuy}
+          />
+        </div>
+      </div>
     </div>
   );
 }
@@ -151,17 +155,24 @@ function GameScreen({ roomId, playerName, isHost, initialRoomName, onLeave }: Ga
 
 interface WaitingRoomProps {
   roomId: string;
+  roomName: string;
   playerName: string;
   isHost: boolean;
   players: string[];
   onStartHand: () => void;
 }
 
-function WaitingRoom({ roomId, playerName, isHost, players, onStartHand }: WaitingRoomProps) {
+function WaitingRoom({ roomId, roomName, playerName, isHost, players, onStartHand }: WaitingRoomProps) {
+  const hasCustomName = roomName !== roomId;
   return (
     <div className="waiting-room">
       <div className="waiting-room__card">
-        <h2 className="waiting-room__title">Waiting for players</h2>
+        {hasCustomName && (
+          <h2 className="waiting-room__title">{roomName}</h2>
+        )}
+        {!hasCustomName && (
+          <h2 className="waiting-room__title">Waiting for players</h2>
+        )}
 
         <div className="waiting-room__room-code">
           <span className="waiting-room__room-label">Room code</span>
