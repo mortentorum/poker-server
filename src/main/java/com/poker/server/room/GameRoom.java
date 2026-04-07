@@ -6,6 +6,7 @@ import com.poker.engine.eval.HandEvaluator;
 import com.poker.engine.eval.HandResult;
 import com.poker.engine.game.*;
 import com.poker.server.service.GamePersistenceService;
+import com.poker.server.service.RoomStateService;
 import com.poker.server.ws.GameStateDto;
 import com.poker.server.ws.OutboundMessage;
 import io.quarkus.websockets.next.OpenConnections;
@@ -43,6 +44,7 @@ public class GameRoom {
     private final OpenConnections openConnections;
     private final Vertx vertx;
     private final GamePersistenceService persistenceService; // may be null in tests
+    private final RoomStateService roomStateService;         // may be null in tests
     private String gameRecordId;                             // null if no persistence
 
     /** All players who have ever joined this room (join order = seat order). */
@@ -94,7 +96,8 @@ public class GameRoom {
     public GameRoom(String roomId, String roomName, GameConfig config, GameVariant variant,
                     String hostPlayerId, ObjectMapper objectMapper,
                     OpenConnections openConnections, Vertx vertx,
-                    GamePersistenceService persistenceService, String gameRecordId) {
+                    GamePersistenceService persistenceService, String gameRecordId,
+                    RoomStateService roomStateService) {
         this.roomId             = roomId;
         this.roomName           = roomName;
         this.config             = config;
@@ -105,6 +108,37 @@ public class GameRoom {
         this.vertx              = vertx;
         this.persistenceService = persistenceService;
         this.gameRecordId       = gameRecordId;
+        this.roomStateService   = roomStateService;
+    }
+
+    /**
+     * Restore constructor: recreates a room from a persisted snapshot.
+     * The active session is not restored — any in-progress hand is dropped.
+     * Players and chip counts are reconstructed from saved state.
+     */
+    public GameRoom(RoomStateService.RoomSnapshot snapshot, GameVariant variant,
+                    ObjectMapper objectMapper, OpenConnections openConnections, Vertx vertx,
+                    GamePersistenceService persistenceService,
+                    RoomStateService roomStateService) {
+        this.roomId             = snapshot.roomId();
+        this.roomName           = snapshot.roomName();
+        this.config             = snapshot.config();
+        this.variant            = variant;
+        this.hostPlayerId       = snapshot.hostPlayerId();
+        this.objectMapper       = objectMapper;
+        this.openConnections    = openConnections;
+        this.vertx              = vertx;
+        this.persistenceService = persistenceService;
+        this.gameRecordId       = null; // created on next startHand
+        this.roomStateService   = roomStateService;
+        this.lastDealerPlayerId = snapshot.lastDealerPlayerId();
+
+        // Restore players in seat order with their saved chip counts
+        for (RoomStateService.PlayerSnapshot ps : snapshot.players()) {
+            Player p = new Player(ps.playerId(), ps.playerName(), ps.chips());
+            players.add(p);
+            playerTotalBuyins.put(ps.playerId(), ps.totalBuyins());
+        }
     }
 
     // ── Public API ────────────────────────────────────────────────────────────
@@ -141,6 +175,9 @@ public class GameRoom {
 
         electHost(playerId, isAdmin);
 
+        // Persist the new player's initial chip state
+        persistPlayer(playerId, playerName, config.startingChips(), config.startingChips(), seatNumber);
+
         broadcastExcluding(
                 new OutboundMessage.PlayerJoined(playerName, seatNumber),
                 playerId);
@@ -164,6 +201,7 @@ public class GameRoom {
         }
         hostPlayerId = targetPlayerId;
         LOG.infof("Room %s: host transferred from %s to %s", roomId, requesterId, targetPlayerId);
+        persistRoomMeta();
         broadcastScoreboard();
     }
 
@@ -277,6 +315,15 @@ public class GameRoom {
                 }
             }
         }
+        // Ensure there is an active game record (may be null in a restored room)
+        if (persistenceService != null && gameRecordId == null) {
+            try {
+                gameRecordId = persistenceService.createGameRecord(roomId, config);
+            } catch (Exception e) {
+                LOG.warnf("Could not create game record for room %s: %s", roomId, e.getMessage());
+            }
+        }
+
         session = new GameSession(variant, config, active, initialDealerPos);
 
         try {
@@ -288,6 +335,7 @@ public class GameRoom {
         }
 
         lastDealerPlayerId = session.getPlayers().get(session.getDealerPosition()).getId();
+        persistRoomMeta();
 
         // Scoreboard canRebuy goes false once a hand is in progress
         broadcastScoreboard();
@@ -313,10 +361,13 @@ public class GameRoom {
             return;
         }
 
-        int rebuyAmount = config.startingChips() - player.getChips();
+        int rebuyAmount  = config.startingChips() - player.getChips();
         player.addChips(rebuyAmount);
         playerTotalBuyins.merge(playerId, rebuyAmount, Integer::sum);
 
+        persistPlayer(playerId, player.getName(),
+                player.getChips(), playerTotalBuyins.get(playerId),
+                seatOf(playerId));
         broadcastScoreboard();
     }
 
@@ -394,6 +445,36 @@ public class GameRoom {
 
     // ── Internal — persistence ────────────────────────────────────────────────
 
+    /** Persists current room metadata (host, last dealer). */
+    private void persistRoomMeta() {
+        if (roomStateService == null) return;
+        try { roomStateService.updateRoomMeta(roomId, hostPlayerId, lastDealerPlayerId); }
+        catch (Exception e) {
+            LOG.warnf("Could not persist room meta for %s: %s", roomId, e.getMessage());
+        }
+    }
+
+    /** Persists a single player's chip state (upsert). */
+    private void persistPlayer(String playerId, String playerName,
+                               int chips, int totalBuyins, int seatOrder) {
+        if (roomStateService == null) return;
+        try { roomStateService.upsertPlayer(roomId, playerId, playerName, chips, totalBuyins, seatOrder); }
+        catch (Exception e) {
+            LOG.warnf("Could not persist player state [%s/%s]: %s", roomId, playerId, e.getMessage());
+        }
+    }
+
+    /** Persists chip counts for all players in the current session (called after each hand). */
+    private void persistAllPlayerChips() {
+        if (roomStateService == null || session == null) return;
+        Map<String, Integer> chips   = new HashMap<>();
+        for (Player p : players) chips.put(p.getId(), p.getChips());
+        try { roomStateService.updateAllPlayerChips(roomId, chips, playerTotalBuyins); }
+        catch (Exception e) {
+            LOG.warnf("Could not persist chip counts for room %s: %s", roomId, e.getMessage());
+        }
+    }
+
     /**
      * Called from {@link #broadcastHandResult} to write hand history.
      * Runs on the calling (worker) thread; failure is logged but does not
@@ -428,6 +509,14 @@ public class GameRoom {
         session              = null;
         handNumber           = 0;
         lastDealerPlayerId   = null;
+
+        // Delete player chip state so the room appears empty after a restart
+        if (roomStateService != null) {
+            try { roomStateService.deleteRoomPlayers(roomId); }
+            catch (Exception e) {
+                LOG.warnf("Could not delete room player state for %s: %s", roomId, e.getMessage());
+            }
+        }
 
         // Create a fresh game record for the next session
         if (persistenceService != null) {
@@ -569,7 +658,8 @@ public class GameRoom {
         // Hand is over — canRebuy may now be true for some players
         broadcastScoreboard();
 
-        // Write-behind: persist this hand's history
+        // Write-behind: save updated chip counts and hand history
+        persistAllPlayerChips();
         persistHandHistory(winnerIds, totalPot);
     }
 

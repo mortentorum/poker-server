@@ -5,9 +5,12 @@ import com.poker.engine.game.GameConfig;
 import com.poker.engine.game.GameVariant;
 import com.poker.engine.game.TexasHoldemVariant;
 import com.poker.server.service.GamePersistenceService;
+import com.poker.server.service.RoomStateService;
+import io.quarkus.runtime.StartupEvent;
 import io.quarkus.websockets.next.OpenConnections;
 import io.vertx.core.Vertx;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.event.Observes;
 import jakarta.inject.Inject;
 import org.jboss.logging.Logger;
 
@@ -18,6 +21,11 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * CDI singleton that owns all active {@link GameRoom} instances.
+ *
+ * <p>On startup, rooms are restored from the {@code room_state} table so they
+ * survive backend restarts.  Rooms are only destroyed when an admin explicitly
+ * deletes them via the REST API — they are <em>not</em> removed when the last
+ * player disconnects.
  */
 @ApplicationScoped
 public class RoomManager {
@@ -34,14 +42,46 @@ public class RoomManager {
     @Inject OpenConnections         openConnections;
     @Inject Vertx                   vertx;
     @Inject GamePersistenceService  persistenceService;
+    @Inject RoomStateService        roomStateService;
+
+    // ── Startup restore ───────────────────────────────────────────────────────
+
+    /**
+     * Loads all persisted rooms on startup and rebuilds the in-memory room map.
+     * Any room whose players had chips saved will restore those stacks;
+     * rooms that had fully reset (all players left) will be empty but still
+     * exist so players can reconnect using the same room code.
+     */
+    void onStart(@Observes StartupEvent ev) {
+        try {
+            List<RoomStateService.RoomSnapshot> snapshots = roomStateService.loadAll();
+            for (RoomStateService.RoomSnapshot snap : snapshots) {
+                if (rooms.containsKey(snap.roomId())) continue; // shouldn't happen
+                GameRoom room = new GameRoom(snap, variant, objectMapper,
+                        openConnections, vertx, persistenceService, roomStateService);
+                rooms.put(snap.roomId(), room);
+                LOG.infof("Restored room %s ('%s') with %d player(s)",
+                        snap.roomId(), snap.roomName(), snap.players().size());
+            }
+        } catch (Exception e) {
+            LOG.errorf("Failed to restore rooms from persistent state: %s", e.getMessage());
+        }
+    }
 
     // ── Public API ────────────────────────────────────────────────────────────
 
     public String createRoom(GameConfig config, String hostPlayerId, String roomName) {
-        String roomId         = generateRoomId();
-        String effectiveName  = (roomName == null || roomName.isBlank()) ? roomId : roomName.strip();
+        String roomId        = generateRoomId();
+        String effectiveName = (roomName == null || roomName.isBlank()) ? roomId : roomName.strip();
 
-        // Create the persistent game record up-front (write-behind for subsequent events)
+        // Persist room definition immediately (before any player connects)
+        try {
+            roomStateService.saveRoom(roomId, effectiveName, hostPlayerId, config);
+        } catch (Exception e) {
+            LOG.warnf("Could not persist room state for %s: %s", roomId, e.getMessage());
+        }
+
+        // Create the initial game record for hand history
         String gameRecordId;
         try {
             gameRecordId = persistenceService.createGameRecord(roomId, config);
@@ -51,10 +91,10 @@ public class RoomManager {
         }
 
         GameRoom room = new GameRoom(roomId, effectiveName, config, variant, hostPlayerId,
-                objectMapper, openConnections, vertx, persistenceService, gameRecordId);
+                objectMapper, openConnections, vertx,
+                persistenceService, gameRecordId, roomStateService);
         rooms.put(roomId, room);
-        LOG.infof("Room %s ('%s') created by %s (record=%s)",
-                roomId, effectiveName, hostPlayerId, gameRecordId);
+        LOG.infof("Room %s ('%s') created by %s", roomId, effectiveName, hostPlayerId);
         return roomId;
     }
 
@@ -73,10 +113,17 @@ public class RoomManager {
         return new ArrayList<>(rooms.values());
     }
 
-    /** Removes a room. Called when the last player disconnects. */
+    /**
+     * Permanently removes a room from memory and the database.
+     * Only called from admin REST endpoint — rooms are never auto-removed.
+     */
     public void removeRoom(String roomId) {
         if (rooms.remove(roomId) != null) {
-            LOG.infof("Room %s removed (empty)", roomId);
+            try { roomStateService.deleteRoom(roomId); }
+            catch (Exception e) {
+                LOG.warnf("Could not delete room state for %s: %s", roomId, e.getMessage());
+            }
+            LOG.infof("Room %s deleted", roomId);
         }
     }
 
