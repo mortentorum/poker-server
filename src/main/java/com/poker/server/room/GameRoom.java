@@ -38,18 +38,21 @@ public class GameRoom {
     private final String roomName;
     private final GameConfig config;
     private final GameVariant variant;
-    private final String hostPlayerId;
+    private String hostPlayerId;
     private final ObjectMapper objectMapper;
     private final OpenConnections openConnections;
     private final Vertx vertx;
     private final GamePersistenceService persistenceService; // may be null in tests
-    private final String gameRecordId;                       // null if no persistence
+    private String gameRecordId;                             // null if no persistence
 
     /** All players who have ever joined this room (join order = seat order). */
     private final List<Player> players = new ArrayList<>();
 
     /** Maps player ID → WebSocket connection ID. */
     private final Map<String, String> playerToConnId = new LinkedHashMap<>();
+
+    /** Tracks which connected players hold the ADMIN role (for host priority). */
+    private final Map<String, Boolean> playerIsAdmin = new LinkedHashMap<>();
 
     /**
      * Total chips ever bought in per player (initial stack + all rebuys).
@@ -111,13 +114,17 @@ public class GameRoom {
      * every <em>already-connected</em> player (not to the new player — their
      * connection may not yet be fully open).
      *
+     * @param isAdmin whether the joining player holds the ADMIN role
      * @return the player's seat number (0-based)
      */
     public synchronized int addPlayer(String playerId, String playerName,
-                                      String connectionId) {
+                                      String connectionId, boolean isAdmin) {
+        playerIsAdmin.put(playerId, isAdmin);
+
         if (findPlayerById(playerId) != null) {
             // Reconnect — update connection ID and re-announce
             playerToConnId.put(playerId, connectionId);
+            electHost(playerId, isAdmin);
             int seat = seatOf(playerId);
             broadcastExcluding(
                     new OutboundMessage.PlayerJoined(playerName, seat),
@@ -132,6 +139,8 @@ public class GameRoom {
         playerTotalBuyins.put(playerId, config.startingChips());
         int seatNumber = players.size() - 1;
 
+        electHost(playerId, isAdmin);
+
         broadcastExcluding(
                 new OutboundMessage.PlayerJoined(playerName, seatNumber),
                 playerId);
@@ -141,8 +150,28 @@ public class GameRoom {
     }
 
     /**
+     * Transfers the host role to {@code targetPlayerId}.
+     * Only the current host may call this.
+     */
+    public synchronized void assignHost(String requesterId, String targetPlayerId) {
+        if (!requesterId.equals(hostPlayerId)) {
+            sendError(requesterId, "Only the host can transfer the host role");
+            return;
+        }
+        if (!playerToConnId.containsKey(targetPlayerId)) {
+            sendError(requesterId, "Target player is not connected");
+            return;
+        }
+        hostPlayerId = targetPlayerId;
+        LOG.infof("Room %s: host transferred from %s to %s", roomId, requesterId, targetPlayerId);
+        broadcastScoreboard();
+    }
+
+    /**
      * Removes a player and folds them if a hand is in progress.
-     * If the room is now empty, persists final game results.
+     * If the host leaves and others remain, a new host is assigned.
+     * If the room is now empty, persists final game results and resets state
+     * so the room can host a fresh session when players return.
      */
     public synchronized void removePlayer(String playerId) {
         String connId = playerToConnId.remove(playerId);
@@ -167,13 +196,22 @@ public class GameRoom {
             }
         }
 
+        // If the host left and others are still connected, reassign
+        if (playerId.equals(hostPlayerId) && !playerToConnId.isEmpty()) {
+            hostPlayerId = pickNextHost();
+            LOG.infof("Room %s: host reassigned to %s", roomId, hostPlayerId);
+        }
+
         broadcast(new OutboundMessage.PlayerLeft(playerName));
         broadcastScoreboard();
         broadcastStateWithTimer();
 
-        // When the last player leaves, finalise the game record
-        if (playerToConnId.isEmpty() && persistenceService != null && gameRecordId != null) {
-            persistFinalResults();
+        // When the last player leaves, finalise the game record then reset for next session
+        if (playerToConnId.isEmpty()) {
+            if (persistenceService != null && gameRecordId != null) {
+                persistFinalResults();
+            }
+            resetForNextSession();
         }
     }
 
@@ -222,7 +260,7 @@ public class GameRoom {
         }
 
         List<Player> active = players.stream()
-                .filter(p -> p.getChips() > 0)
+                .filter(p -> p.getChips() > 0 && playerToConnId.containsKey(p.getId()))
                 .toList();
 
         if (active.size() < 2) {
@@ -337,6 +375,17 @@ public class GameRoom {
         return players.stream().map(Player::getName).toList();
     }
 
+    /** Number of players currently connected (excludes disconnected players). */
+    public synchronized int getConnectedPlayerCount() { return playerToConnId.size(); }
+
+    /** Display names of currently connected players, in join order. */
+    public synchronized List<String> getConnectedPlayerNames() {
+        return players.stream()
+                .filter(p -> playerToConnId.containsKey(p.getId()))
+                .map(Player::getName)
+                .toList();
+    }
+
     public synchronized boolean isHandInProgress() {
         if (session == null) return false;
         GameStage stage = session.getCurrentStage();
@@ -360,6 +409,36 @@ public class GameRoom {
         } catch (Exception e) {
             LOG.warnf("Failed to persist hand %d in game %s: %s",
                     handNumber, gameRecordId, e.getMessage());
+        }
+    }
+
+    /**
+     * Clears all per-session state so the room is ready for a fresh game.
+     * Called after the last player leaves.  A new game record is created
+     * immediately so subsequent hands have a valid record to write to.
+     */
+    private void resetForNextSession() {
+        cancelActionTimeout();
+        players.clear();
+        playerToConnId.clear();   // should already be empty, but guard against any edge case
+        playerIsAdmin.clear();
+        playerTotalBuyins.clear();
+        playerHandsPlayed.clear();
+        playerHandsWon.clear();
+        session              = null;
+        handNumber           = 0;
+        lastDealerPlayerId   = null;
+
+        // Create a fresh game record for the next session
+        if (persistenceService != null) {
+            try {
+                gameRecordId = persistenceService.createGameRecord(roomId, config);
+                LOG.debugf("Room %s reset; new game record %s", roomId, gameRecordId);
+            } catch (Exception e) {
+                LOG.warnf("Could not create game record on reset for room %s: %s",
+                        roomId, e.getMessage());
+                gameRecordId = null;
+            }
         }
     }
 
@@ -506,7 +585,7 @@ public class GameRoom {
                         !inProgress && p.getChips() < config.startingChips()
                 ))
                 .toList();
-        return new OutboundMessage.Scoreboard(roomName, entries);
+        return new OutboundMessage.Scoreboard(roomName, hostPlayerId, entries);
     }
 
     private void broadcastScoreboard() {
@@ -580,6 +659,36 @@ public class GameRoom {
         Map<String, Integer> snap = new HashMap<>();
         for (Player p : session.getPlayers()) snap.put(p.getId(), p.getChips());
         return snap;
+    }
+
+    /**
+     * Assigns {@code candidateId} as host if:
+     * <ul>
+     *   <li>the room has no connected players yet (first join), or
+     *   <li>the candidate is an admin and the current host is not.
+     * </ul>
+     * An admin who was already here keeps priority over a later-joining admin.
+     */
+    private void electHost(String candidateId, boolean isAdmin) {
+        boolean roomWasEmpty = playerToConnId.size() == 1; // called after the put
+        if (roomWasEmpty) {
+            hostPlayerId = candidateId;
+        } else if (isAdmin && !playerIsAdmin.getOrDefault(hostPlayerId, false)) {
+            hostPlayerId = candidateId;
+        }
+    }
+
+    /**
+     * Picks a replacement host from currently connected players.
+     * Prefers admins (in join order), falls back to the first connected player.
+     */
+    private String pickNextHost() {
+        // First pass: prefer an admin
+        for (String pid : playerToConnId.keySet()) {
+            if (playerIsAdmin.getOrDefault(pid, false)) return pid;
+        }
+        // Fallback: first connected player
+        return playerToConnId.keySet().iterator().next();
     }
 
     private Player findPlayerById(String id) {

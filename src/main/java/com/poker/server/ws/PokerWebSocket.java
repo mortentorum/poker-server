@@ -76,7 +76,7 @@ public class PokerWebSocket {
         }
 
         try {
-            room.addPlayer(pid, name, connectionId);
+            room.addPlayer(pid, name, connectionId, identity.hasRole("ADMIN"));
         } catch (Exception e) {
             LOG.errorf("Error adding player %s: %s", pid, e.getMessage());
             return sendErrorUni("Could not join room: " + e.getMessage());
@@ -133,9 +133,8 @@ public class PokerWebSocket {
         try {
             GameRoom room = roomManager.getRoom(roomId);
             room.removePlayer(pid);
-            if (room.isEmpty()) {
-                roomManager.removeRoom(roomId);
-            }
+            // Rooms persist after all players leave — no removeRoom call here.
+            // Admins can delete rooms via DELETE /api/lobby/rooms/{roomId}.
         } catch (Exception e) {
             LOG.warnf("Error on disconnect for %s: %s", pid, e.getMessage());
         }
@@ -151,10 +150,14 @@ public class PokerWebSocket {
     private void dispatch(GameRoom room, String pid, InboundMessage msg) {
         if (msg.type() == null) { sendErrorSync("Missing message type"); return; }
         switch (msg.type()) {
-            case "START_HAND" -> room.startHand(pid);
-            case "ACTION"     -> handleAction(room, pid, msg);
-            case "REBUY"      -> room.handleRebuy(pid);
-            default           -> sendErrorSync("Unknown message type: " + msg.type());
+            case "START_HAND"   -> room.startHand(pid);
+            case "ACTION"       -> handleAction(room, pid, msg);
+            case "REBUY"        -> room.handleRebuy(pid);
+            case "ASSIGN_HOST"  -> {
+                if (msg.targetPlayerId() == null) { sendErrorSync("ASSIGN_HOST requires targetPlayerId"); return; }
+                room.assignHost(pid, msg.targetPlayerId());
+            }
+            default -> sendErrorSync("Unknown message type: " + msg.type());
         }
     }
 

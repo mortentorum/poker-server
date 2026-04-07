@@ -8,12 +8,14 @@ interface UseWebSocketResult {
   connectedPlayers: string[];
   scoreboard: ScoreEntry[];
   roomName: string;
+  hostPlayerId: string | null;
   connected: boolean;
   error: string | null;
   lastHandResult: { winners: string[]; hands: Record<string, string>; pot: number } | null;
   sendAction: (action: ActionType, amount?: number) => void;
   startHand: () => void;
   sendRebuy: () => void;
+  assignHost: (targetPlayerId: string) => void;
 }
 
 /**
@@ -27,6 +29,7 @@ export function useWebSocket(roomId: string): UseWebSocketResult {
   const [connectedPlayers, setConnectedPlayers] = useState<string[]>([]);
   const [scoreboard, setScoreboard] = useState<ScoreEntry[]>([]);
   const [roomName, setRoomName] = useState<string>(roomId);
+  const [hostPlayerId, setHostPlayerId] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastHandResult, setLastHandResult] = useState<{
@@ -89,6 +92,7 @@ export function useWebSocket(roomId: string): UseWebSocketResult {
         case 'SCOREBOARD':
           setScoreboard(msg.entries);
           setRoomName(msg.roomName);
+          setHostPlayerId(msg.hostPlayerId);
           break;
       }
     };
@@ -136,12 +140,16 @@ export function useWebSocket(roomId: string): UseWebSocketResult {
     [send],
   );
 
-  const startHand = useCallback(() => send({ type: 'START_HAND' }), [send]);
-  const sendRebuy = useCallback(() => send({ type: 'REBUY' }), [send]);
+  const startHand  = useCallback(() => send({ type: 'START_HAND' }), [send]);
+  const sendRebuy  = useCallback(() => send({ type: 'REBUY' }), [send]);
+  const assignHost = useCallback(
+    (targetPlayerId: string) => send({ type: 'ASSIGN_HOST', targetPlayerId }),
+    [send],
+  );
 
   return {
-    gameState, connectedPlayers, scoreboard, roomName,
+    gameState, connectedPlayers, scoreboard, roomName, hostPlayerId,
     connected, error, lastHandResult,
-    sendAction, startHand, sendRebuy,
+    sendAction, startHand, sendRebuy, assignHost,
   };
 }

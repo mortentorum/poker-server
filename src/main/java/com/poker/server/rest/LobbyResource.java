@@ -42,13 +42,15 @@ public class LobbyResource {
     public record CreateRoomResponse(String roomId, String roomName) {}
 
     public record RoomSummary(
-            String roomId,
-            String roomName,
-            int    playerCount,
-            int    maxPlayers,
-            String variant,
-            String blinds,
-            String status
+            String       roomId,
+            String       roomName,
+            int          connectedPlayerCount,
+            int          maxPlayers,
+            String       variant,
+            String       blinds,
+            int          startingChips,
+            String       status,
+            List<String> connectedPlayers
     ) {}
 
     public record RoomDetail(
@@ -110,18 +112,48 @@ public class LobbyResource {
         }
     }
 
+    /**
+     * Admin-only: permanently deletes a room.
+     * Refused if players are currently connected — ask them to leave first.
+     */
+    @DELETE
+    @Path("/rooms/{roomId}")
+    @RolesAllowed("ADMIN")
+    public Response deleteRoom(@PathParam("roomId") String roomId) {
+        GameRoom room;
+        try {
+            room = roomManager.getRoom(roomId);
+        } catch (IllegalArgumentException e) {
+            return Response.status(Response.Status.NOT_FOUND)
+                    .entity("{\"error\":\"Room not found\"}")
+                    .build();
+        }
+        if (room.getConnectedPlayerCount() > 0) {
+            return Response.status(Response.Status.CONFLICT)
+                    .entity("{\"error\":\"Room has active players — wait until it is empty\"}")
+                    .build();
+        }
+        roomManager.removeRoom(roomId);
+        return Response.noContent().build();
+    }
+
     // ── Mappers ───────────────────────────────────────────────────────────────
 
     private RoomSummary toSummary(GameRoom room) {
-        GameConfig cfg = room.getConfig();
+        GameConfig cfg    = room.getConfig();
+        int connected     = room.getConnectedPlayerCount();
+        String status     = connected == 0 ? "EMPTY"
+                          : room.isHandInProgress() ? "PLAYING" : "WAITING";
         return new RoomSummary(
                 room.getRoomId(),
                 room.getRoomName(),
-                room.getPlayerCount(),
+                connected,
                 8,
                 "TEXAS_HOLDEM",
                 cfg.smallBlind() + "/" + cfg.bigBlind(),
-                room.isHandInProgress() ? "PLAYING" : "WAITING"
+                cfg.startingChips(),
+                status,
+                room.getConnectedPlayerNames()
         );
     }
 

@@ -64,6 +64,24 @@ export default function Lobby({ onJoin }: Props) {
     onJoin(roomId, false, rName);
   }
 
+  async function handleDeleteRoom(roomId: string) {
+    setError(null);
+    try {
+      const res = await fetch(`/api/lobby/rooms/${roomId}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      if (!res.ok) {
+        const body = await res.json() as { error?: string };
+        setError(body.error ?? 'Failed to delete room');
+        return;
+      }
+      await fetchRooms();
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+
   return (
     <div className="lobby">
       <h1 className="lobby__title">
@@ -164,32 +182,51 @@ export default function Lobby({ onJoin }: Props) {
         </div>
       </div>
 
-      {/* ── Active rooms ─────────────────────────────────────────────────── */}
+      {/* ── Room list ────────────────────────────────────────────────────── */}
       {rooms.length > 0 && (
         <div className="lobby__rooms">
-          <h2 className="lobby__rooms-title">Active rooms</h2>
+          <h2 className="lobby__rooms-title">Rooms</h2>
           {rooms.map(room => (
             <div key={room.roomId} className="lobby__room">
               <div className="lobby__room-info">
                 <span className="lobby__room-name">{room.roomName}</span>
                 <span className="lobby__room-id">{room.roomId}</span>
                 <span className="lobby__room-meta">
-                  {room.playerCount}/{room.maxPlayers} players · {room.blinds} blinds
+                  {room.blinds} blinds · {room.startingChips} chips · {room.connectedPlayerCount}/{room.maxPlayers} players
                 </span>
+                {room.connectedPlayers.length > 0 && (
+                  <span className="lobby__room-players">
+                    {room.connectedPlayers.join(', ')}
+                  </span>
+                )}
                 <span
                   className={`lobby__room-status ${
-                    room.status === 'PLAYING' ? 'lobby__room-status--playing' : ''
+                    room.status === 'PLAYING' ? 'lobby__room-status--playing'
+                    : room.status === 'EMPTY'  ? 'lobby__room-status--empty'
+                    : ''
                   }`}
                 >
                   {room.status}
                 </span>
               </div>
-              <button
-                className="lobby__btn lobby__btn--sm"
-                onClick={() => handleJoin(room.roomId, room.roomName)}
-              >
-                Join
-              </button>
+              <div className="lobby__room-actions">
+                <button
+                  className="lobby__btn lobby__btn--sm"
+                  onClick={() => handleJoin(room.roomId, room.roomName)}
+                >
+                  Join
+                </button>
+                {player?.role === 'ADMIN' && (
+                  <button
+                    className="lobby__btn lobby__btn--sm lobby__btn--danger"
+                    onClick={() => void handleDeleteRoom(room.roomId)}
+                    disabled={room.connectedPlayerCount > 0}
+                    title={room.connectedPlayerCount > 0 ? 'Room has active players' : 'Delete room'}
+                  >
+                    Delete
+                  </button>
+                )}
+              </div>
             </div>
           ))}
         </div>

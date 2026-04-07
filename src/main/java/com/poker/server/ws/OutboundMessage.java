@@ -77,8 +77,10 @@ public sealed interface OutboundMessage
     /**
      * Broadcast whenever the scoreboard changes — player join/leave, hand end, rebuy.
      *
-     * @param roomName human-readable room name (may equal roomId if none was set)
-     * @param entries  one entry per player who has ever joined the room
+     * @param roomName     human-readable room name (may equal roomId if none was set)
+     * @param hostPlayerId UUID of the player who currently holds the host role
+     * @param entries      one entry per player who has ever joined the room
      */
-    record Scoreboard(String roomName, List<ScoreEntry> entries) implements OutboundMessage {}
+    record Scoreboard(String roomName, String hostPlayerId, List<ScoreEntry> entries)
+            implements OutboundMessage {}
 }

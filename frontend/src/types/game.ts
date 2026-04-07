@@ -52,7 +52,8 @@ export type InboundMessage =
   | { type: 'ACTION'; action: 'FOLD' | 'CHECK' | 'CALL' | 'ALL_IN' }
   | { type: 'ACTION'; action: 'RAISE'; amount: number }
   | { type: 'START_HAND' }
-  | { type: 'REBUY' };
+  | { type: 'REBUY' }
+  | { type: 'ASSIGN_HOST'; targetPlayerId: string };
 
 export type OutboundMessage =
   | { type: 'GAME_STATE'; state: GameState }
@@ -60,18 +61,20 @@ export type OutboundMessage =
   | { type: 'HAND_RESULT'; winners: string[]; hands: Record<string, string>; pot: number }
   | { type: 'PLAYER_JOINED'; playerName: string; seatNumber: number }
   | { type: 'PLAYER_LEFT'; playerName: string }
-  | { type: 'SCOREBOARD'; roomName: string; entries: ScoreEntry[] };
+  | { type: 'SCOREBOARD'; roomName: string; hostPlayerId: string; entries: ScoreEntry[] };
 
 // ── Lobby types ───────────────────────────────────────────────────────────────
 
 export interface RoomSummary {
   roomId: string;
   roomName: string;
-  playerCount: number;
+  connectedPlayerCount: number;
   maxPlayers: number;
   variant: string;
   blinds: string;
-  status: 'WAITING' | 'PLAYING';
+  startingChips: number;
+  status: 'EMPTY' | 'WAITING' | 'PLAYING';
+  connectedPlayers: string[];
 }
 
 export interface GameConfig {

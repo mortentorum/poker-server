@@ -4,10 +4,13 @@ import './Scoreboard.css';
 interface Props {
   entries: ScoreEntry[];
   myId: string;
+  hostPlayerId: string | null;
+  isHost: boolean;
   onRebuy: () => void;
+  onAssignHost: (targetPlayerId: string) => void;
 }
 
-export default function Scoreboard({ entries, myId, onRebuy }: Props) {
+export default function Scoreboard({ entries, myId, hostPlayerId, isHost, onRebuy, onAssignHost }: Props) {
   if (entries.length === 0) return null;
 
   return (
@@ -24,8 +27,9 @@ export default function Scoreboard({ entries, myId, onRebuy }: Props) {
         </thead>
         <tbody>
           {entries.map(entry => {
-            const net = entry.chips - entry.totalBuyins;
-            const isMe = entry.playerId === myId;
+            const net     = entry.chips - entry.totalBuyins;
+            const isMe    = entry.playerId === myId;
+            const isEntryHost = entry.playerId === hostPlayerId;
             return (
               <tr
                 key={entry.playerId}
@@ -37,6 +41,7 @@ export default function Scoreboard({ entries, myId, onRebuy }: Props) {
                   />
                   {entry.name}
                   {isMe && <span className="scoreboard__you"> (you)</span>}
+                  {isEntryHost && <span className="scoreboard__host-badge" title="Host">★</span>}
                 </td>
                 <td className="scoreboard__td scoreboard__td--num">{entry.chips}</td>
                 <td className={`scoreboard__td scoreboard__td--num ${net >= 0 ? 'scoreboard__net--pos' : 'scoreboard__net--neg'}`}>
@@ -46,6 +51,16 @@ export default function Scoreboard({ entries, myId, onRebuy }: Props) {
                   {isMe && entry.canRebuy && (
                     <button className="scoreboard__rebuy-btn" onClick={onRebuy}>
                       Rebuy
+                    </button>
+                  )}
+                  {/* Host can assign host to any other connected player */}
+                  {isHost && !isMe && entry.connected && (
+                    <button
+                      className="scoreboard__make-host-btn"
+                      onClick={() => onAssignHost(entry.playerId)}
+                      title={`Make ${entry.name} host`}
+                    >
+                      Make host
                     </button>
                   )}
                 </td>

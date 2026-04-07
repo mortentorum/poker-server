@@ -27,7 +27,7 @@ type AppPage    = 'lobby' | 'scoreboard' | 'admin';
 
 type Screen =
   | { name: 'lobby' }
-  | { name: 'game'; roomId: string; isHost: boolean; roomName: string };
+  | { name: 'game'; roomId: string; roomName: string };
 
 const SESSION_KEY = 'poker_session';
 
@@ -68,8 +68,8 @@ function AuthenticatedApp() {
   const [screen,  setScreen]  = useState<Screen>(loadSession);
   const [navPage, setNavPage] = useState<AppPage>('lobby');
 
-  function handleJoin(roomId: string, isHost: boolean, roomName: string) {
-    const next: Screen = { name: 'game', roomId, isHost, roomName };
+  function handleJoin(roomId: string, _isHost: boolean, roomName: string) {
+    const next: Screen = { name: 'game', roomId, roomName };
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(next));
     setScreen(next);
   }
@@ -85,7 +85,6 @@ function AuthenticatedApp() {
     return (
       <GameScreen
         roomId={screen.roomId}
-        isHost={screen.isHost}
         initialRoomName={screen.roomName}
         onLeave={handleLeave}
       />
@@ -179,12 +178,11 @@ function GlobalScoreboard() {
 
 interface GameScreenProps {
   roomId: string;
-  isHost: boolean;
   initialRoomName: string;
   onLeave: () => void;
 }
 
-function GameScreen({ roomId, isHost, initialRoomName, onLeave }: GameScreenProps) {
+function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
   const { player } = useAuth();
   const myId       = player?.id ?? '';
   const myName     = player?.displayName ?? '';
@@ -194,18 +192,24 @@ function GameScreen({ roomId, isHost, initialRoomName, onLeave }: GameScreenProp
     connectedPlayers,
     scoreboard,
     roomName,
+    hostPlayerId,
     connected,
     error,
     lastHandResult,
     sendAction,
     startHand,
     sendRebuy,
+    assignHost,
   } = useWebSocket(roomId);
 
   const displayName    = roomName !== roomId ? roomName : initialRoomName;
   const handInProgress = gameState !== null &&
     gameState.stage !== 'SHOWDOWN' &&
     gameState.handNumber > 0;
+
+  // isHost is dynamic — derived from the server-authoritative hostPlayerId
+  const isHost    = hostPlayerId === myId;
+  const hostName  = scoreboard.find(e => e.playerId === hostPlayerId)?.name ?? null;
 
   return (
     <div className="game-screen">
@@ -248,6 +252,7 @@ function GameScreen({ roomId, isHost, initialRoomName, onLeave }: GameScreenProp
               roomName={displayName}
               myName={myName}
               isHost={isHost}
+              hostName={hostName}
               players={connectedPlayers}
               onStartHand={startHand}
             />
@@ -269,7 +274,10 @@ function GameScreen({ roomId, isHost, initialRoomName, onLeave }: GameScreenProp
           <Scoreboard
             entries={scoreboard}
             myId={myId}
+            hostPlayerId={hostPlayerId}
+            isHost={isHost}
             onRebuy={sendRebuy}
+            onAssignHost={assignHost}
           />
         </div>
       </div>
@@ -284,11 +292,12 @@ interface WaitingRoomProps {
   roomName: string;
   myName: string;
   isHost: boolean;
+  hostName: string | null;
   players: string[];
   onStartHand: () => void;
 }
 
-function WaitingRoom({ roomId, roomName, myName, isHost, players, onStartHand }: WaitingRoomProps) {
+function WaitingRoom({ roomId, roomName, myName, isHost, hostName, players, onStartHand }: WaitingRoomProps) {
   const hasCustomName = roomName !== roomId;
   return (
     <div className="waiting-room">
@@ -313,7 +322,7 @@ function WaitingRoom({ roomId, roomName, myName, isHost, players, onStartHand }:
               <span className="waiting-room__player-dot" />
               {name}
               {name === myName && <span className="waiting-room__you"> (you)</span>}
-              {isHost && name === myName && (
+              {name === hostName && (
                 <span className="waiting-room__host-badge">host</span>
               )}
             </div>

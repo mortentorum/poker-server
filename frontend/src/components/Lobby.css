@@ -200,3 +200,36 @@
 .lobby__room-status--playing {
   color: #ef5350;
 }
+
+.lobby__room-status--empty {
+  color: #666;
+}
+
+.lobby__room-players {
+  font-size: 0.78rem;
+  color: #b0c4b0;
+  font-style: italic;
+}
+
+.lobby__room-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-end;
+  flex-shrink: 0;
+}
+
+.lobby__btn--danger {
+  background: #7a2020;
+  border-color: #9a3030;
+  color: #ffcccc;
+}
+
+.lobby__btn--danger:hover:not(:disabled) {
+  background: #9a2020;
+}
+
+.lobby__btn--danger:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
