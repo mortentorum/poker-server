@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.poker.engine.eval.HandEvaluator;
 import com.poker.engine.eval.HandResult;
 import com.poker.engine.game.*;
+import com.poker.server.service.GamePersistenceService;
 import com.poker.server.ws.GameStateDto;
 import com.poker.server.ws.OutboundMessage;
 import io.quarkus.websockets.next.OpenConnections;
@@ -24,6 +25,10 @@ import java.util.*;
  * right socket regardless of which connection's CDI scope is currently active.
  *
  * <p>All mutations are {@code synchronized} on {@code this}.
+ *
+ * <p><strong>Persistence</strong>: a {@link GamePersistenceService} reference is
+ * held for write-behind operations (hand history, final results).  The engine
+ * remains the sole source of truth during active play.
  */
 public class GameRoom {
 
@@ -37,6 +42,8 @@ public class GameRoom {
     private final ObjectMapper objectMapper;
     private final OpenConnections openConnections;
     private final Vertx vertx;
+    private final GamePersistenceService persistenceService; // may be null in tests
+    private final String gameRecordId;                       // null if no persistence
 
     /** All players who have ever joined this room (join order = seat order). */
     private final List<Player> players = new ArrayList<>();
@@ -56,6 +63,17 @@ public class GameRoom {
     /** ID of the dealer from the last completed hand, to preserve rotation across sessions. */
     private String lastDealerPlayerId = null;
 
+    // ── Persistence stats (write-behind, not used by engine) ──────────────────
+
+    /** Cumulative hand counter across all sessions in this room. */
+    private int handNumber = 0;
+
+    /** Hands each player participated in (excludes hands before they joined). */
+    private final Map<String, Integer> playerHandsPlayed = new LinkedHashMap<>();
+
+    /** Hands each player won. */
+    private final Map<String, Integer> playerHandsWon = new LinkedHashMap<>();
+
     // ── Action timer ──────────────────────────────────────────────────────────
 
     /** Vert.x timer ID for the pending auto-act callback, or -1 if none. */
@@ -67,19 +85,23 @@ public class GameRoom {
     /** Player ID whose turn the running timer is for (to avoid double-firing). */
     private String timedPlayerId = null;
 
-    // ── Constructor ───────────────────────────────────────────────────────────
+    // ── Constructors ──────────────────────────────────────────────────────────
 
+    /** Full constructor used in production (with persistence). */
     public GameRoom(String roomId, String roomName, GameConfig config, GameVariant variant,
                     String hostPlayerId, ObjectMapper objectMapper,
-                    OpenConnections openConnections, Vertx vertx) {
-        this.roomId          = roomId;
-        this.roomName        = roomName;
-        this.config          = config;
-        this.variant         = variant;
-        this.hostPlayerId    = hostPlayerId;
-        this.objectMapper    = objectMapper;
-        this.openConnections = openConnections;
-        this.vertx           = vertx;
+                    OpenConnections openConnections, Vertx vertx,
+                    GamePersistenceService persistenceService, String gameRecordId) {
+        this.roomId             = roomId;
+        this.roomName           = roomName;
+        this.config             = config;
+        this.variant            = variant;
+        this.hostPlayerId       = hostPlayerId;
+        this.objectMapper       = objectMapper;
+        this.openConnections    = openConnections;
+        this.vertx              = vertx;
+        this.persistenceService = persistenceService;
+        this.gameRecordId       = gameRecordId;
     }
 
     // ── Public API ────────────────────────────────────────────────────────────
@@ -120,6 +142,7 @@ public class GameRoom {
 
     /**
      * Removes a player and folds them if a hand is in progress.
+     * If the room is now empty, persists final game results.
      */
     public synchronized void removePlayer(String playerId) {
         String connId = playerToConnId.remove(playerId);
@@ -147,6 +170,11 @@ public class GameRoom {
         broadcast(new OutboundMessage.PlayerLeft(playerName));
         broadcastScoreboard();
         broadcastStateWithTimer();
+
+        // When the last player leaves, finalise the game record
+        if (playerToConnId.isEmpty() && persistenceService != null && gameRecordId != null) {
+            persistFinalResults();
+        }
     }
 
     /** Returns true when no players are currently connected. */
@@ -315,7 +343,40 @@ public class GameRoom {
         return stage != null && stage != GameStage.SHOWDOWN;
     }
 
-    // ── Internal helpers ──────────────────────────────────────────────────────
+    // ── Internal — persistence ────────────────────────────────────────────────
+
+    /**
+     * Called from {@link #broadcastHandResult} to write hand history.
+     * Runs on the calling (worker) thread; failure is logged but does not
+     * interrupt game flow.
+     */
+    private void persistHandHistory(List<String> winnerIds, int potSize) {
+        if (persistenceService == null || gameRecordId == null) return;
+        try {
+            persistenceService.persistHand(
+                    gameRecordId, handNumber,
+                    session.getCommunityCards(),
+                    winnerIds, potSize);
+        } catch (Exception e) {
+            LOG.warnf("Failed to persist hand %d in game %s: %s",
+                    handNumber, gameRecordId, e.getMessage());
+        }
+    }
+
+    /** Persists final player results when the room empties. */
+    private void persistFinalResults() {
+        Map<String, Integer> finalChips = new LinkedHashMap<>();
+        for (Player p : players) finalChips.put(p.getId(), p.getChips());
+        try {
+            persistenceService.completeGame(
+                    gameRecordId, finalChips, playerTotalBuyins,
+                    playerHandsPlayed, playerHandsWon);
+        } catch (Exception e) {
+            LOG.warnf("Failed to complete game record %s: %s", gameRecordId, e.getMessage());
+        }
+    }
+
+    // ── Internal — game flow ──────────────────────────────────────────────────
 
     /** (Re)schedules the action timer, then broadcasts state. */
     private void broadcastStateWithTimer() {
@@ -385,16 +446,23 @@ public class GameRoom {
     }
 
     private void broadcastHandResult(Map<String, Integer> chipsBefore) {
+        handNumber++;
         Map<String, Integer> chipsAfter = chipSnapshot();
 
-        List<String> winners = new ArrayList<>();
+        List<String> winnerIds = new ArrayList<>();
+        List<String> winnerNames = new ArrayList<>();
         int totalPot = 0;
+
         for (Player p : session.getPlayers()) {
             int before = chipsBefore.getOrDefault(p.getId(), 0);
             int after  = chipsAfter.getOrDefault(p.getId(), 0);
+            // Track hands participated in
+            playerHandsPlayed.merge(p.getId(), 1, Integer::sum);
             if (after > before) {
-                winners.add(p.getName());
+                winnerIds.add(p.getId());
+                winnerNames.add(p.getName());
                 totalPot += (after - before);
+                playerHandsWon.merge(p.getId(), 1, Integer::sum);
             }
         }
 
@@ -418,9 +486,12 @@ public class GameRoom {
             }
         }
 
-        broadcast(new OutboundMessage.HandResult(winners, hands, totalPot));
+        broadcast(new OutboundMessage.HandResult(winnerNames, hands, totalPot));
         // Hand is over — canRebuy may now be true for some players
         broadcastScoreboard();
+
+        // Write-behind: persist this hand's history
+        persistHandHistory(winnerIds, totalPot);
     }
 
     private OutboundMessage.Scoreboard buildScoreboardMessage() {

@@ -16,7 +16,13 @@ interface UseWebSocketResult {
   sendRebuy: () => void;
 }
 
-export function useWebSocket(roomId: string, playerName: string): UseWebSocketResult {
+/**
+ * Manages the WebSocket connection to a game room.
+ *
+ * Player identity is resolved server-side from the session cookie — the
+ * caller no longer needs to supply a player name.
+ */
+export function useWebSocket(roomId: string): UseWebSocketResult {
   const [gameState, setGameState] = useState<GameState | null>(null);
   const [connectedPlayers, setConnectedPlayers] = useState<string[]>([]);
   const [scoreboard, setScoreboard] = useState<ScoreEntry[]>([]);
@@ -38,7 +44,8 @@ export function useWebSocket(roomId: string, playerName: string): UseWebSocketRe
 
     const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
     const host = window.location.host;
-    const url = `${protocol}://${host}/ws/game/${roomId}/${encodeURIComponent(playerName)}`;
+    // No playerName in the URL — identity comes from the session cookie
+    const url = `${protocol}://${host}/ws/game/${roomId}`;
 
     const ws = new WebSocket(url);
     wsRef.current = ws;
@@ -60,14 +67,12 @@ export function useWebSocket(roomId: string, playerName: string): UseWebSocketRe
       switch (msg.type) {
         case 'GAME_STATE':
           setGameState(msg.state);
-          // Clear the previous hand result when a new hand begins
           if (msg.state.stage !== 'SHOWDOWN' && msg.state.handNumber > 0) {
             setLastHandResult(null);
           }
           break;
         case 'ERROR':
           setError(msg.message);
-          // Clear after 4 s so it doesn't stick forever
           setTimeout(() => setError(null), 4000);
           break;
         case 'HAND_RESULT':
@@ -89,8 +94,6 @@ export function useWebSocket(roomId: string, playerName: string): UseWebSocketRe
     };
 
     ws.onclose = () => {
-      // Ignore close events from a superseded connection (e.g. StrictMode remount
-      // closes the first WS after the second one has already taken over).
       if (wsRef.current !== ws) return;
       setConnected(false);
       wsRef.current = null;
@@ -104,7 +107,7 @@ export function useWebSocket(roomId: string, playerName: string): UseWebSocketRe
       setError('Connection error — retrying…');
       ws.close();
     };
-  }, [roomId, playerName]);
+  }, [roomId]);
 
   useEffect(() => {
     unmounted.current = false;
@@ -133,13 +136,8 @@ export function useWebSocket(roomId: string, playerName: string): UseWebSocketRe
     [send],
   );
 
-  const startHand = useCallback(() => {
-    send({ type: 'START_HAND' });
-  }, [send]);
-
-  const sendRebuy = useCallback(() => {
-    send({ type: 'REBUY' });
-  }, [send]);
+  const startHand = useCallback(() => send({ type: 'START_HAND' }), [send]);
+  const sendRebuy = useCallback(() => send({ type: 'REBUY' }), [send]);
 
   return {
     gameState, connectedPlayers, scoreboard, roomName,

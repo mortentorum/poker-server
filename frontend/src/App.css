@@ -1,3 +1,88 @@
+/* ── App-level layout ────────────────────────────────────────────────────── */
+
+.app-layout {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  background: #1a3320;
+}
+
+.app-main {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.app-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  background: #1a3320;
+  color: #8ba87a;
+  font-size: 1.1rem;
+}
+
+/* ── Global scoreboard page ───────────────────────────────────────────────── */
+
+.global-scoreboard {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 2rem 1.5rem;
+}
+
+.global-scoreboard__title {
+  font-size: 1.4rem;
+  color: #e8d5a3;
+  margin: 0 0 1.25rem;
+}
+
+.global-scoreboard__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.global-scoreboard__table th {
+  text-align: left;
+  color: #6d8a60;
+  font-weight: 600;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 0 0.75rem 0.6rem;
+  border-bottom: 1px solid #2d5a3d;
+}
+
+.global-scoreboard__table td {
+  padding: 0.55rem 0.75rem;
+  color: #c8e6b4;
+  border-bottom: 1px solid #1a3320;
+}
+
+.global-scoreboard__first td {
+  color: #e8d5a3;
+  font-weight: 600;
+}
+
+.global-scoreboard__rank {
+  color: #6d8a60;
+  font-weight: 600;
+  width: 2.5rem;
+}
+
+.chip-positive { color: #5cd97a; }
+.chip-negative { color: #e88a8a; }
+
+.scoreboard-loading,
+.scoreboard-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4rem 2rem;
+  color: #6d8a60;
+  font-style: italic;
+}
+
 /* ── Game screen layout ───────────────────────────────────────────────────── */
 
 .game-screen {

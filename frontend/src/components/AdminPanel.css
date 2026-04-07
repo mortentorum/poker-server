@@ -1,0 +1,200 @@
+.admin-panel {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 2rem 1.5rem;
+}
+
+.admin-panel__title {
+  font-size: 1.4rem;
+  color: #e8d5a3;
+  margin: 0 0 1.5rem;
+}
+
+.admin-section {
+  background: #1e3d28;
+  border: 1px solid #2d5a3d;
+  border-radius: 10px;
+  padding: 1.25rem;
+  margin-bottom: 1.5rem;
+}
+
+.admin-section__title {
+  font-size: 1rem;
+  color: #aac895;
+  margin: 0 0 1rem;
+  font-weight: 600;
+}
+
+/* ── Generate row ─────────────────────────────────────────────────────────── */
+
+.admin-generate {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.admin-generate__label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  color: #8ba87a;
+}
+
+.admin-generate__count {
+  background: #152a1e;
+  border: 1px solid #2d5a3d;
+  border-radius: 5px;
+  color: #e8e8e8;
+  padding: 0.3rem 0.5rem;
+  width: 4rem;
+  text-align: center;
+}
+
+.admin-btn {
+  background: #2e7d4f;
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 0.45rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s;
+}
+
+.admin-btn:hover:not(:disabled) { background: #3a9d63; }
+.admin-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.admin-error {
+  background: rgba(200, 60, 60, 0.12);
+  border: 1px solid rgba(200, 60, 60, 0.35);
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+  color: #e88a8a;
+  font-size: 0.85rem;
+  margin-bottom: 0.75rem;
+}
+
+/* ── Code rows ───────────────────────────────────────────────────────────── */
+
+.admin-codes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+}
+
+.admin-codes__header {
+  font-size: 0.78rem;
+  color: #6d8a60;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-bottom: 0.25rem;
+}
+
+.admin-code-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: #152a1e;
+  border: 1px solid #2d5a3d;
+  border-radius: 6px;
+  padding: 0.4rem 0.6rem;
+}
+
+.admin-code-row--used {
+  opacity: 0.6;
+}
+
+.admin-code-row__code {
+  font-family: 'Courier New', monospace;
+  font-size: 1rem;
+  letter-spacing: 0.15em;
+  color: #e8d5a3;
+  flex: 1;
+  font-weight: 700;
+}
+
+.admin-code-row__used-by {
+  font-size: 0.8rem;
+  color: #6d8a60;
+}
+
+.admin-code-row__copy {
+  background: #1e3d28;
+  border: 1px solid #2d5a3d;
+  color: #4caf7a;
+  font-size: 0.78rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.12s;
+}
+
+.admin-code-row__copy:hover { background: #2d5a3d; }
+
+.admin-code-row__delete {
+  background: none;
+  border: none;
+  color: #884444;
+  font-size: 0.85rem;
+  cursor: pointer;
+  padding: 0.2rem 0.4rem;
+  border-radius: 4px;
+  transition: color 0.12s, background 0.12s;
+}
+
+.admin-code-row__delete:hover {
+  color: #e88a8a;
+  background: rgba(200, 60, 60, 0.1);
+}
+
+.admin-empty {
+  font-size: 0.875rem;
+  color: #4d6b42;
+  font-style: italic;
+}
+
+/* ── Players table ───────────────────────────────────────────────────────── */
+
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.admin-table th {
+  text-align: left;
+  color: #6d8a60;
+  font-weight: 600;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 0 0.5rem 0.5rem;
+  border-bottom: 1px solid #2d5a3d;
+}
+
+.admin-table td {
+  padding: 0.45rem 0.5rem;
+  color: #c8e6b4;
+  border-bottom: 1px solid #1a3320;
+}
+
+.admin-table__muted { color: #6d8a60; }
+
+.admin-role {
+  background: #1a3320;
+  border: 1px solid #2d5a3d;
+  border-radius: 4px;
+  padding: 0.1rem 0.4rem;
+  font-size: 0.75rem;
+  color: #8ba87a;
+}
+
+.admin-role--admin {
+  background: rgba(184, 134, 11, 0.15);
+  border-color: #b8860b;
+  color: #e8c050;
+}

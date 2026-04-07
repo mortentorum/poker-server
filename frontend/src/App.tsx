@@ -1,13 +1,33 @@
 import { useState } from 'react';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
+import LoginPage from './components/LoginPage';
+import RegisterPage from './components/RegisterPage';
 import Lobby from './components/Lobby';
+import NavBar from './components/NavBar';
 import PokerTable from './components/PokerTable';
 import Scoreboard from './components/Scoreboard';
+import AdminPanel from './components/AdminPanel';
 import { useWebSocket } from './hooks/useWebSocket';
 import './App.css';
 
+// ── Root: wrap everything in AuthProvider ─────────────────────────────────────
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <AppInner />
+    </AuthProvider>
+  );
+}
+
+// ── Auth gate ─────────────────────────────────────────────────────────────────
+
+type AuthScreen = 'login' | 'register';
+type AppPage    = 'lobby' | 'scoreboard' | 'admin';
+
 type Screen =
   | { name: 'lobby' }
-  | { name: 'game'; roomId: string; playerName: string; isHost: boolean; roomName: string };
+  | { name: 'game'; roomId: string; isHost: boolean; roomName: string };
 
 const SESSION_KEY = 'poker_session';
 
@@ -21,11 +41,35 @@ function loadSession(): Screen {
   return { name: 'lobby' };
 }
 
-export default function App() {
-  const [screen, setScreen] = useState<Screen>(loadSession);
+function AppInner() {
+  const { player, loading } = useAuth();
+  const [authScreen, setAuthScreen] = useState<AuthScreen>('login');
 
-  function handleJoin(roomId: string, playerName: string, isHost: boolean, roomName: string) {
-    const next: Screen = { name: 'game', roomId, playerName, isHost, roomName };
+  if (loading) {
+    return (
+      <div className="app-loading">
+        <span>Loading…</span>
+      </div>
+    );
+  }
+
+  if (!player) {
+    return authScreen === 'login'
+      ? <LoginPage    onRegister={() => setAuthScreen('register')} />
+      : <RegisterPage onLogin={() => setAuthScreen('login')} />;
+  }
+
+  return <AuthenticatedApp />;
+}
+
+// ── Main authenticated app ────────────────────────────────────────────────────
+
+function AuthenticatedApp() {
+  const [screen,  setScreen]  = useState<Screen>(loadSession);
+  const [navPage, setNavPage] = useState<AppPage>('lobby');
+
+  function handleJoin(roomId: string, isHost: boolean, roomName: string) {
+    const next: Screen = { name: 'game', roomId, isHost, roomName };
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(next));
     setScreen(next);
   }
@@ -33,34 +77,118 @@ export default function App() {
   function handleLeave() {
     sessionStorage.removeItem(SESSION_KEY);
     setScreen({ name: 'lobby' });
+    setNavPage('lobby');
   }
 
-  if (screen.name === 'lobby') {
-    return <Lobby onJoin={handleJoin} />;
+  // While in a game, don't show the nav bar + page routing
+  if (screen.name === 'game') {
+    return (
+      <GameScreen
+        roomId={screen.roomId}
+        isHost={screen.isHost}
+        initialRoomName={screen.roomName}
+        onLeave={handleLeave}
+      />
+    );
   }
 
   return (
-    <GameScreen
-      roomId={screen.roomId}
-      playerName={screen.playerName}
-      isHost={screen.isHost}
-      initialRoomName={screen.roomName}
-      onLeave={handleLeave}
-    />
+    <div className="app-layout">
+      <NavBar activePage={navPage} onNavigate={p => { setNavPage(p); setScreen({ name: 'lobby' }); }} />
+      <main className="app-main">
+        {navPage === 'lobby'      && <Lobby onJoin={handleJoin} />}
+        {navPage === 'scoreboard' && <GlobalScoreboard />}
+        {navPage === 'admin'      && <AdminPanel />}
+      </main>
+    </div>
   );
 }
 
-// ── Game screen ───────────────────────────────────────────────────────────────
+// ── Global scoreboard page ────────────────────────────────────────────────────
+
+interface ScoreboardRow {
+  playerId: string;
+  displayName: string;
+  totalChipDelta: number;
+  gamesPlayed: number;
+  gamesWon: number;
+  totalHandsPlayed: number;
+  totalHandsWon: number;
+}
+
+function GlobalScoreboard() {
+  const [rows, setRows] = useState<ScoreboardRow[]>([]);
+  const [loaded, setLoaded] = useState(false);
+
+  if (!loaded) {
+    void fetch('/api/scoreboard', { credentials: 'include' })
+      .then(r => r.ok ? r.json() : [])
+      .then((data: ScoreboardRow[]) => { setRows(data); setLoaded(true); });
+  }
+
+  if (!loaded) return <div className="scoreboard-loading">Loading scoreboard…</div>;
+
+  if (rows.length === 0) {
+    return (
+      <div className="scoreboard-empty">
+        <p>No completed games yet. Play some hands and come back!</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="global-scoreboard">
+      <h2 className="global-scoreboard__title">Leaderboard</h2>
+      <table className="global-scoreboard__table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Player</th>
+            <th>Net chips</th>
+            <th>Games</th>
+            <th>Wins</th>
+            <th>Hands</th>
+            <th>Win rate</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, i) => (
+            <tr key={row.playerId} className={i === 0 ? 'global-scoreboard__first' : ''}>
+              <td className="global-scoreboard__rank">{i + 1}</td>
+              <td>{row.displayName}</td>
+              <td className={row.totalChipDelta >= 0 ? 'chip-positive' : 'chip-negative'}>
+                {row.totalChipDelta >= 0 ? '+' : ''}{row.totalChipDelta}
+              </td>
+              <td>{row.gamesPlayed}</td>
+              <td>{row.gamesWon}</td>
+              <td>{row.totalHandsPlayed}</td>
+              <td>
+                {row.totalHandsPlayed > 0
+                  ? `${Math.round((row.totalHandsWon / row.totalHandsPlayed) * 100)}%`
+                  : '—'}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// ── In-game screen ────────────────────────────────────────────────────────────
 
 interface GameScreenProps {
   roomId: string;
-  playerName: string;
   isHost: boolean;
   initialRoomName: string;
   onLeave: () => void;
 }
 
-function GameScreen({ roomId, playerName, isHost, initialRoomName, onLeave }: GameScreenProps) {
+function GameScreen({ roomId, isHost, initialRoomName, onLeave }: GameScreenProps) {
+  const { player } = useAuth();
+  const myId       = player?.id ?? '';
+  const myName     = player?.displayName ?? '';
+
   const {
     gameState,
     connectedPlayers,
@@ -72,11 +200,9 @@ function GameScreen({ roomId, playerName, isHost, initialRoomName, onLeave }: Ga
     sendAction,
     startHand,
     sendRebuy,
-  } = useWebSocket(roomId, playerName);
+  } = useWebSocket(roomId);
 
-  // roomName from server supersedes what was set at create/join time
-  const displayName = roomName !== roomId ? roomName : initialRoomName;
-
+  const displayName    = roomName !== roomId ? roomName : initialRoomName;
   const handInProgress = gameState !== null &&
     gameState.stage !== 'SHOWDOWN' &&
     gameState.handNumber > 0;
@@ -120,7 +246,7 @@ function GameScreen({ roomId, playerName, isHost, initialRoomName, onLeave }: Ga
             <WaitingRoom
               roomId={roomId}
               roomName={displayName}
-              playerName={playerName}
+              myName={myName}
               isHost={isHost}
               players={connectedPlayers}
               onStartHand={startHand}
@@ -129,7 +255,7 @@ function GameScreen({ roomId, playerName, isHost, initialRoomName, onLeave }: Ga
           {gameState !== null && (
             <PokerTable
               gameState={gameState}
-              myId={playerName}
+              myId={myId}
               isHost={isHost}
               connectedPlayers={connectedPlayers}
               lastHandResult={lastHandResult}
@@ -142,7 +268,7 @@ function GameScreen({ roomId, playerName, isHost, initialRoomName, onLeave }: Ga
         <div className="game-area__sidebar">
           <Scoreboard
             entries={scoreboard}
-            myId={playerName}
+            myId={myId}
             onRebuy={sendRebuy}
           />
         </div>
@@ -156,23 +282,21 @@ function GameScreen({ roomId, playerName, isHost, initialRoomName, onLeave }: Ga
 interface WaitingRoomProps {
   roomId: string;
   roomName: string;
-  playerName: string;
+  myName: string;
   isHost: boolean;
   players: string[];
   onStartHand: () => void;
 }
 
-function WaitingRoom({ roomId, roomName, playerName, isHost, players, onStartHand }: WaitingRoomProps) {
+function WaitingRoom({ roomId, roomName, myName, isHost, players, onStartHand }: WaitingRoomProps) {
   const hasCustomName = roomName !== roomId;
   return (
     <div className="waiting-room">
       <div className="waiting-room__card">
-        {hasCustomName && (
-          <h2 className="waiting-room__title">{roomName}</h2>
-        )}
-        {!hasCustomName && (
-          <h2 className="waiting-room__title">Waiting for players</h2>
-        )}
+        {hasCustomName
+          ? <h2 className="waiting-room__title">{roomName}</h2>
+          : <h2 className="waiting-room__title">Waiting for players</h2>
+        }
 
         <div className="waiting-room__room-code">
           <span className="waiting-room__room-label">Room code</span>
@@ -188,8 +312,8 @@ function WaitingRoom({ roomId, roomName, playerName, isHost, players, onStartHan
             <div key={name} className="waiting-room__player">
               <span className="waiting-room__player-dot" />
               {name}
-              {name === playerName && <span className="waiting-room__you"> (you)</span>}
-              {isHost && name === playerName && (
+              {name === myName && <span className="waiting-room__you"> (you)</span>}
+              {isHost && name === myName && (
                 <span className="waiting-room__host-badge">host</span>
               )}
             </div>

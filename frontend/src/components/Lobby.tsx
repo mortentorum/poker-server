@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
+import { useAuth } from '../contexts/AuthContext';
 import type { GameConfig, RoomSummary } from '../types/game';
 import './Lobby.css';
 
 interface Props {
-  onJoin: (roomId: string, playerName: string, isHost: boolean, roomName: string) => void;
+  onJoin: (roomId: string, isHost: boolean, roomName: string) => void;
 }
 
 const DEFAULT_CONFIG: GameConfig = {
@@ -14,24 +15,23 @@ const DEFAULT_CONFIG: GameConfig = {
 };
 
 export default function Lobby({ onJoin }: Props) {
-  const [playerName, setPlayerName]   = useState('');
-  const [roomName, setRoomName]       = useState('');
-  const [joinRoomId, setJoinRoomId]   = useState('');
-  const [rooms, setRooms]             = useState<RoomSummary[]>([]);
-  const [error, setError]             = useState<string | null>(null);
-  const [config, setConfig]           = useState<GameConfig>(DEFAULT_CONFIG);
+  const { player } = useAuth();
+  const [roomName,     setRoomName]     = useState('');
+  const [joinRoomId,   setJoinRoomId]   = useState('');
+  const [rooms,        setRooms]        = useState<RoomSummary[]>([]);
+  const [error,        setError]        = useState<string | null>(null);
+  const [config,       setConfig]       = useState<GameConfig>(DEFAULT_CONFIG);
   const [showAdvanced, setShowAdvanced] = useState(false);
 
-  // Poll room list every 3s
   useEffect(() => {
-    fetchRooms();
-    const id = setInterval(fetchRooms, 3000);
+    void fetchRooms();
+    const id = setInterval(() => void fetchRooms(), 3000);
     return () => clearInterval(id);
   }, []);
 
   async function fetchRooms() {
     try {
-      const res = await fetch('/api/lobby/rooms');
+      const res = await fetch('/api/lobby/rooms', { credentials: 'include' });
       if (res.ok) setRooms(await res.json() as RoomSummary[]);
     } catch {
       // silently ignore — server might not be up yet
@@ -39,17 +39,13 @@ export default function Lobby({ onJoin }: Props) {
   }
 
   async function handleCreate() {
-    if (!playerName.trim()) { setError('Enter your name first'); return; }
     setError(null);
     try {
       const res = await fetch('/api/lobby/create', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          hostName: playerName.trim(),
-          config,
-          roomName: roomName.trim() || null,
-        }),
+        body: JSON.stringify({ config, roomName: roomName.trim() || null }),
       });
       if (!res.ok) {
         const body = await res.json() as { error?: string };
@@ -57,33 +53,24 @@ export default function Lobby({ onJoin }: Props) {
         return;
       }
       const { roomId, roomName: createdName } = await res.json() as { roomId: string; roomName: string };
-      onJoin(roomId, playerName.trim(), true, createdName);
+      onJoin(roomId, true, createdName);
     } catch (e) {
       setError(String(e));
     }
   }
 
   function handleJoin(roomId: string, rName: string) {
-    if (!playerName.trim()) { setError('Enter your name first'); return; }
     setError(null);
-    onJoin(roomId, playerName.trim(), false, rName);
+    onJoin(roomId, false, rName);
   }
 
   return (
     <div className="lobby">
-      <h1 className="lobby__title">♠ Poker</h1>
+      <h1 className="lobby__title">
+        Welcome, <span className="lobby__player-name">{player?.displayName}</span>
+      </h1>
 
       <div className="lobby__card">
-        <label className="lobby__label">Your name</label>
-        <input
-          className="lobby__input"
-          value={playerName}
-          onChange={e => setPlayerName(e.target.value)}
-          placeholder="Enter your name"
-          maxLength={20}
-          onKeyDown={e => e.key === 'Enter' && handleCreate()}
-        />
-
         {error && <div className="lobby__error">{error}</div>}
 
         {/* ── Create game ──────────────────────────────────────────────── */}
@@ -115,9 +102,7 @@ export default function Lobby({ onJoin }: Props) {
                   className="lobby__input lobby__input--sm"
                   value={config.startingChips}
                   min={20}
-                  onChange={e =>
-                    setConfig(c => ({ ...c, startingChips: Number(e.target.value) }))
-                  }
+                  onChange={e => setConfig(c => ({ ...c, startingChips: Number(e.target.value) }))}
                 />
               </label>
               <label>
@@ -127,9 +112,7 @@ export default function Lobby({ onJoin }: Props) {
                   className="lobby__input lobby__input--sm"
                   value={config.smallBlind}
                   min={1}
-                  onChange={e =>
-                    setConfig(c => ({ ...c, smallBlind: Number(e.target.value) }))
-                  }
+                  onChange={e => setConfig(c => ({ ...c, smallBlind: Number(e.target.value) }))}
                 />
               </label>
               <label>
@@ -139,9 +122,7 @@ export default function Lobby({ onJoin }: Props) {
                   className="lobby__input lobby__input--sm"
                   value={config.bigBlind}
                   min={1}
-                  onChange={e =>
-                    setConfig(c => ({ ...c, bigBlind: Number(e.target.value) }))
-                  }
+                  onChange={e => setConfig(c => ({ ...c, bigBlind: Number(e.target.value) }))}
                 />
               </label>
               <label>
@@ -151,9 +132,7 @@ export default function Lobby({ onJoin }: Props) {
                   className="lobby__input lobby__input--sm"
                   value={config.actionTimeoutSeconds}
                   min={0}
-                  onChange={e =>
-                    setConfig(c => ({ ...c, actionTimeoutSeconds: Number(e.target.value) }))
-                  }
+                  onChange={e => setConfig(c => ({ ...c, actionTimeoutSeconds: Number(e.target.value) }))}
                 />
               </label>
             </div>

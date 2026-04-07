@@ -3,6 +3,9 @@ package com.poker.server.rest;
 import com.poker.engine.game.GameConfig;
 import com.poker.server.room.GameRoom;
 import com.poker.server.room.RoomManager;
+import io.quarkus.security.Authenticated;
+import io.quarkus.security.identity.SecurityIdentity;
+import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
@@ -14,71 +17,69 @@ import java.util.List;
  * REST endpoints for lobby operations — creating and discovering games.
  *
  * <pre>
- * POST /api/lobby/create         — create a new room
- * GET  /api/lobby/rooms          — list all rooms
- * GET  /api/lobby/rooms/{roomId} — details for one room
+ * POST /api/lobby/create          — create a new room (authenticated)
+ * GET  /api/lobby/rooms           — list all rooms   (authenticated)
+ * GET  /api/lobby/rooms/{roomId}  — details for one room (authenticated)
  * </pre>
  */
 @Path("/api/lobby")
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
+@Authenticated
 public class LobbyResource {
 
-    @Inject
-    RoomManager roomManager;
+    @Inject RoomManager     roomManager;
+    @Inject SecurityIdentity identity;
 
     // ── Request / response records ────────────────────────────────────────────
 
-    /** POST /api/lobby/create — request body */
-    public record CreateRoomRequest(String hostName, GameConfig config, String roomName) {}
+    /**
+     * POST /api/lobby/create — request body.
+     * {@code hostName} is no longer required; the authenticated display-name is used.
+     */
+    public record CreateRoomRequest(GameConfig config, String roomName) {}
 
-    /** POST /api/lobby/create — response body */
     public record CreateRoomResponse(String roomId, String roomName) {}
 
-    /** GET /api/lobby/rooms — one entry per room */
     public record RoomSummary(
             String roomId,
             String roomName,
-            int playerCount,
-            int maxPlayers,
+            int    playerCount,
+            int    maxPlayers,
             String variant,
             String blinds,
             String status
     ) {}
 
-    /** GET /api/lobby/rooms/{roomId} — detailed view */
     public record RoomDetail(
-            String roomId,
-            String roomName,
+            String       roomId,
+            String       roomName,
             List<String> playerNames,
-            int startingChips,
-            String blinds,
-            String status,
-            boolean handInProgress
+            int          startingChips,
+            String       blinds,
+            String       status,
+            boolean      handInProgress
     ) {}
 
     // ── Endpoints ─────────────────────────────────────────────────────────────
 
     /**
-     * Creates a new room.  The host must then connect via WebSocket to actually
-     * join; this endpoint only reserves the room and returns its ID.
+     * Creates a new room.  The authenticated player is registered as host.
+     * They must then connect via WebSocket to actually join the room.
      */
     @POST
     @Path("/create")
     public Response create(CreateRoomRequest req) {
-        if (req == null || req.hostName() == null || req.hostName().isBlank()) {
-            return Response.status(Response.Status.BAD_REQUEST)
-                    .entity("{\"error\":\"hostName is required\"}")
-                    .build();
-        }
-        if (req.config() == null) {
+        if (req == null || req.config() == null) {
             return Response.status(Response.Status.BAD_REQUEST)
                     .entity("{\"error\":\"config is required\"}")
                     .build();
         }
 
+        String hostPlayerId = identity.getAttribute("playerId");
+
         try {
-            String roomId = roomManager.createRoom(req.config(), req.hostName(), req.roomName());
+            String roomId = roomManager.createRoom(req.config(), hostPlayerId, req.roomName());
             GameRoom room = roomManager.getRoom(roomId);
             return Response.ok(new CreateRoomResponse(roomId, room.getRoomName())).build();
         } catch (IllegalArgumentException e) {
@@ -88,7 +89,6 @@ public class LobbyResource {
         }
     }
 
-    /** Lists all active rooms. */
     @GET
     @Path("/rooms")
     public List<RoomSummary> listRooms() {
@@ -97,7 +97,6 @@ public class LobbyResource {
                 .toList();
     }
 
-    /** Returns details for a single room. */
     @GET
     @Path("/rooms/{roomId}")
     public Response getRoom(@PathParam("roomId") String roomId) {

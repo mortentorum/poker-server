@@ -80,3 +80,12 @@ export interface GameConfig {
   bigBlind: number;
   actionTimeoutSeconds: number;
 }
+
+// ── Auth types ────────────────────────────────────────────────────────────────
+
+export interface PlayerInfo {
+  id: string;
+  username: string;
+  displayName: string;
+  role: 'PLAYER' | 'ADMIN';
+}
