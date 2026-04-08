@@ -5,9 +5,11 @@ export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
-      '/api': 'http://localhost:8080',
+      // Use 127.0.0.1 instead of localhost to avoid Node.js DNS resolution
+      // trying IPv6 (::1) first, which fails when Quarkus binds IPv4 only.
+      '/api': 'http://127.0.0.1:8080',
       '/ws': {
-        target: 'ws://localhost:8080',
+        target: 'ws://127.0.0.1:8080',
         ws: true,
       },
     },

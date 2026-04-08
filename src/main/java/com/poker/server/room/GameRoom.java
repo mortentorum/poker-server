@@ -288,27 +288,31 @@ public class GameRoom {
     /**
      * Processes a player action and broadcasts the updated state.
      */
-    public synchronized void handleAction(String playerId, PlayerAction action) {
-        if (session == null || !isHandInProgress()) {
-            sendError(playerId, "No hand in progress");
-            return;
+    public void handleAction(String playerId, PlayerAction action) {
+        PendingPersistence pending;
+        synchronized (this) {
+            if (session == null || !isHandInProgress()) {
+                sendError(playerId, "No hand in progress");
+                return;
+            }
+
+            cancelActionTimeout();
+            Map<String, Integer> chipsBefore = chipSnapshot();
+
+            try {
+                session.handleAction(playerId, action);
+            } catch (IllegalStateException | IllegalArgumentException e) {
+                sendError(playerId, e.getMessage());
+                return;
+            }
+
+            pending = (session.getCurrentStage() == GameStage.SHOWDOWN)
+                    ? broadcastHandResult(chipsBefore) : null;
+
+            broadcastStateWithTimer();
         }
-
-        cancelActionTimeout();
-        Map<String, Integer> chipsBefore = chipSnapshot();
-
-        try {
-            session.handleAction(playerId, action);
-        } catch (IllegalStateException | IllegalArgumentException e) {
-            sendError(playerId, e.getMessage());
-            return;
-        }
-
-        if (session.getCurrentStage() == GameStage.SHOWDOWN) {
-            broadcastHandResult(chipsBefore);
-        }
-
-        broadcastStateWithTimer();
+        // DB writes run outside the lock so REST endpoints are not blocked
+        if (pending != null) pending.run(this);
     }
 
     /**
@@ -601,9 +605,9 @@ public class GameRoom {
 
         pendingTimerId = vertx.setTimer(timeoutSecs * 1000L, timerId -> {
             vertx.executeBlocking(() -> {
-                synchronized (GameRoom.this) {
-                    autoAct(currentPlayerId);
-                }
+                // autoAct manages its own synchronized block internally;
+                // persistence runs outside the lock.
+                autoAct(currentPlayerId);
                 return null;
             }, false);
         });
@@ -619,32 +623,36 @@ public class GameRoom {
     }
 
     private void autoAct(String playerId) {
-        if (session == null || !isHandInProgress()) return;
-        if (!playerId.equals(session.getCurrentPlayerId())) return;
+        PendingPersistence pending;
+        synchronized (this) {
+            if (session == null || !isHandInProgress()) return;
+            if (!playerId.equals(session.getCurrentPlayerId())) return;
 
-        pendingTimerId   = -1L;
-        timedPlayerId    = null;
-        actionDeadlineMs = 0;
+            pendingTimerId   = -1L;
+            timedPlayerId    = null;
+            actionDeadlineMs = 0;
 
-        GameStateView view = session.getStateView(playerId);
-        PlayerAction autoAction = view.validActions().contains(PlayerAction.CHECK)
-                ? PlayerAction.CHECK : PlayerAction.FOLD;
+            GameStateView view = session.getStateView(playerId);
+            PlayerAction autoAction = view.validActions().contains(PlayerAction.CHECK)
+                    ? PlayerAction.CHECK : PlayerAction.FOLD;
 
-        Map<String, Integer> chipsBefore = chipSnapshot();
-        try {
-            session.handleAction(playerId, autoAction);
-        } catch (Exception e) {
-            LOG.warnf("Auto-act failed for %s: %s", playerId, e.getMessage());
-            return;
+            Map<String, Integer> chipsBefore = chipSnapshot();
+            try {
+                session.handleAction(playerId, autoAction);
+            } catch (Exception e) {
+                LOG.warnf("Auto-act failed for %s: %s", playerId, e.getMessage());
+                return;
+            }
+
+            pending = (session.getCurrentStage() == GameStage.SHOWDOWN)
+                    ? broadcastHandResult(chipsBefore) : null;
+
+            broadcastStateWithTimer();
         }
-
-        if (session.getCurrentStage() == GameStage.SHOWDOWN) {
-            broadcastHandResult(chipsBefore);
-        }
-        broadcastStateWithTimer();
+        if (pending != null) pending.run(this);
     }
 
-    private void broadcastHandResult(Map<String, Integer> chipsBefore) {
+    private PendingPersistence broadcastHandResult(Map<String, Integer> chipsBefore) {
         handNumber++;
         Map<String, Integer> chipsAfter = chipSnapshot();
 
@@ -743,9 +751,20 @@ public class GameRoom {
         // Hand is over — canRebuy may now be true for some players
         broadcastScoreboard();
 
-        // Write-behind: save updated chip counts and hand history
-        persistAllPlayerChips();
-        persistHandHistory(winnerIds, totalPot);
+        // Return deferred persistence data — caller runs it outside the synchronized block
+        return new PendingPersistence(winnerIds, totalPot);
+    }
+
+    /**
+     * Data captured inside the synchronized block for deferred DB writes.
+     * The {@link #run} method executes the actual persistence calls outside the lock
+     * so that REST endpoints are not blocked by slow JDBC/SQLite operations.
+     */
+    private record PendingPersistence(List<String> winnerIds, int totalPot) {
+        void run(GameRoom room) {
+            room.persistAllPlayerChips();
+            room.persistHandHistory(winnerIds, totalPot);
+        }
     }
 
     private OutboundMessage.Scoreboard buildScoreboardMessage() {
