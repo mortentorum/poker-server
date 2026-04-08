@@ -42,6 +42,44 @@ export default function ActionPanel({ gameState, myId, onAction }: Props) {
     return () => clearInterval(id);
   }, [deadline]);
 
+  // ── Keyboard shortcuts ───────────────────────────────────────────────────────
+  useEffect(() => {
+    if (!isMyTurn) return;
+
+    function handleKey(e: KeyboardEvent) {
+      // Ignore when focus is inside an input / textarea (e.g. raise slider input)
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      const key = e.key.toUpperCase();
+
+      if (!showRaise) {
+        if (key === 'F' && validActions.includes('FOLD')) {
+          e.preventDefault();
+          onAction('FOLD');
+        } else if (key === 'C') {
+          if (validActions.includes('CHECK')) { e.preventDefault(); onAction('CHECK'); }
+          else if (validActions.includes('CALL')) { e.preventDefault(); onAction('CALL'); }
+        } else if ((key === 'R' || key === 'B') && validActions.includes('RAISE')) {
+          e.preventDefault();
+          setShowRaise(true);
+        } else if (key === 'A' && validActions.includes('ALL_IN')) {
+          e.preventDefault();
+          onAction('ALL_IN');
+        }
+      } else {
+        // Raise slider is open — Escape cancels
+        if (key === 'ESCAPE') {
+          e.preventDefault();
+          setShowRaise(false);
+        }
+      }
+    }
+
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [isMyTurn, showRaise, validActions, onAction]);
+
   if (!isMyTurn) {
     const waitingFor = gameState.players.find(p => p.id === gameState.currentPlayerId);
     return (
@@ -75,27 +113,27 @@ export default function ActionPanel({ gameState, myId, onAction }: Props) {
       )}
       {validActions.includes('FOLD') && (
         <button className="action-btn action-btn--fold" onClick={() => onAction('FOLD')}>
-          Fold
+          Fold <kbd>F</kbd>
         </button>
       )}
       {validActions.includes('CHECK') && (
         <button className="action-btn action-btn--check" onClick={() => onAction('CHECK')}>
-          Check
+          Check <kbd>C</kbd>
         </button>
       )}
       {validActions.includes('CALL') && (
         <button className="action-btn action-btn--call" onClick={() => onAction('CALL')}>
-          Call ({callAmount})
+          Call ({callAmount}) <kbd>C</kbd>
         </button>
       )}
       {validActions.includes('RAISE') && (
         <button className="action-btn action-btn--raise" onClick={() => setShowRaise(true)}>
-          {raiseLabel}
+          {raiseLabel} <kbd>{isFirstBet ? 'B' : 'R'}</kbd>
         </button>
       )}
       {validActions.includes('ALL_IN') && (
         <button className="action-btn action-btn--allin" onClick={() => onAction('ALL_IN')}>
-          All-in ({myChips})
+          All-in ({myChips}) <kbd>A</kbd>
         </button>
       )}
     </div>

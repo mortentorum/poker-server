@@ -36,6 +36,8 @@ export interface GameState {
   maxRaiseTo: number; // 0 means no limit / same as all-in
   lastActions: Record<string, string>;
   actionDeadlineMs: number; // epoch ms when current turn expires; 0 = no timer
+  myCurrentHighHand?: string; // e.g. "TWO_PAIR"; null/absent when not yet evaluatable
+  myCurrentLowHand?: string;  // Hi-Lo games only; null/absent when no qualifying low
 }
 
 export interface ScoreEntry {
@@ -69,6 +71,7 @@ export interface HandResultMessage {
   highWinners: WinnerInfo[];
   lowWinners: WinnerInfo[];
   noLowQualified: boolean;
+  handCards?: Record<string, Card[]>; // best-five cards per player name
 }
 
 export type OutboundMessage =

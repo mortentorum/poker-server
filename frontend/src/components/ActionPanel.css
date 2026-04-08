@@ -63,3 +63,18 @@
   color: #fff;
   letter-spacing: 0.03em;
 }
+
+/* ── Keyboard hint badges ───────────────────────────────────────────────────── */
+.action-btn kbd {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 5px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 3px;
+  font-size: 0.72rem;
+  font-family: inherit;
+  font-weight: normal;
+  opacity: 0.75;
+  vertical-align: middle;
+  line-height: 1.4;
+}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import './RaiseSlider.css';
 
 interface Props {
@@ -20,6 +20,16 @@ export default function RaiseSlider({ minRaise, maxRaise, pot, actionLabel = 'Ra
   useEffect(() => {
     inputRef.current?.select();
   }, []);
+
+  // Enter confirms; Escape propagates up (ActionPanel handles Escape)
+  const handleConfirm = useCallback(() => onConfirm(amount), [onConfirm, amount]);
+  useEffect(() => {
+    function handleKey(e: KeyboardEvent) {
+      if (e.key === 'Enter') { e.preventDefault(); handleConfirm(); }
+    }
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [handleConfirm]);
 
   const clamp = (v: number) => Math.max(minRaise, Math.min(maxRaise, v));
 

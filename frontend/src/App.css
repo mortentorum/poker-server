@@ -160,6 +160,30 @@
   margin-left: auto;
 }
 
+.game-header__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.game-header__settings-btn {
+  background: none;
+  border: 1px solid #555;
+  color: #aaa;
+  padding: 4px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.game-header__settings-btn:hover,
+.game-header__settings-btn--active {
+  border-color: #f5d060;
+  color: #f5d060;
+}
+
 .conn-dot {
   width: 8px;
   height: 8px;
@@ -182,6 +206,41 @@
 .game-header__leave:hover {
   border-color: #888;
   color: #ddd;
+}
+
+/* ── Settings panel ─────────────────────────────────────────────────────── */
+
+.settings-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 20px;
+  background: rgba(10, 20, 12, 0.92);
+  border-bottom: 1px solid #2a4a30;
+  flex-shrink: 0;
+}
+
+.settings-panel__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #ccc;
+  font-size: 0.88rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+.settings-panel__item input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+  accent-color: #f5d060;
+}
+
+.settings-panel__hint {
+  color: #666;
+  font-size: 0.78rem;
+  letter-spacing: 0.03em;
 }
 
 /* ── Error toast ─────────────────────────────────────────────────────────── */

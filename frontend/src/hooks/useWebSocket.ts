@@ -82,6 +82,7 @@ export function useWebSocket(roomId: string): UseWebSocketResult {
             highWinners: msg.highWinners ?? [],
             lowWinners: msg.lowWinners ?? [],
             noLowQualified: msg.noLowQualified ?? false,
+            handCards: msg.handCards,
           });
           break;
         case 'PLAYER_JOINED':

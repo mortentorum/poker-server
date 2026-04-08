@@ -12,6 +12,7 @@ interface Props {
   handDescription?: string; // shown at showdown
   lastAction?: string; // e.g. "Check", "Bet 20", "Call 10"
   actionDeadlineMs?: number; // epoch ms when turn expires; 0 or absent = no timer
+  fourColor?: boolean;
 }
 
 export default function PlayerSeat({
@@ -23,6 +24,7 @@ export default function PlayerSeat({
   handDescription,
   lastAction,
   actionDeadlineMs = 0,
+  fourColor = false,
 }: Props) {
   // Countdown timer state for the active player's clock
   const [secondsLeft, setSecondsLeft] = useState(0);
@@ -54,7 +56,7 @@ export default function PlayerSeat({
       return (
         <div className="player-seat__cards">
           {player.holeCards.map((c, i) => (
-            <CardDisplay key={i} card={c} faceDown={false} />
+            <CardDisplay key={i} card={c} faceDown={false} fourColor={fourColor} />
           ))}
         </div>
       );
@@ -65,7 +67,7 @@ export default function PlayerSeat({
       return (
         <div className="player-seat__cards">
           {player.holeCards.map((c, i) => (
-            <CardDisplay key={i} card={c} faceDown={false} />
+            <CardDisplay key={i} card={c} faceDown={false} fourColor={fourColor} />
           ))}
         </div>
       );

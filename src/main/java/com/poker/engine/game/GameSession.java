@@ -4,6 +4,7 @@ import com.poker.engine.card.Card;
 import com.poker.engine.card.Deck;
 import com.poker.engine.eval.HandResult;
 import com.poker.engine.eval.LowHandResult;
+import org.jboss.logging.Logger;
 
 import java.util.*;
 
@@ -15,6 +16,8 @@ import java.util.*;
  * that tests can produce deterministic results.
  */
 public class GameSession {
+
+    private static final Logger LOG = Logger.getLogger(GameSession.class);
 
     private final GameVariant variant;
     private final GameConfig  config;
@@ -213,6 +216,35 @@ public class GameSession {
         Map<String, String> lastActions = (currentBettingRound != null)
                 ? currentBettingRound.getPlayerLastActions() : Map.of();
 
+        // Compute best current hand for this player when enough community cards are dealt.
+        // Both Hold'em and Omaha variants need at least 3 community cards (the flop).
+        // The Omaha evaluator uses C(community, 3) so it works correctly with 3, 4, or 5 cards.
+        String myCurrentHighHand = null;
+        String myCurrentLowHand  = null;
+        List<Card> myCards = requestingPlayer.getHoleCards();
+        if (!myCards.isEmpty() && currentStage != null && currentStage != GameStage.PRE_FLOP) {
+            boolean canEval = communityCards.size() >= 3;
+            if (canEval) {
+                try {
+                    HandResult hr = variant.evaluateHand(myCards, communityCards);
+                    myCurrentHighHand = hr.rank().name();
+                } catch (Exception e) {
+                    LOG.debugf("Could not evaluate current high hand for %s: %s", playerId, e.getMessage());
+                }
+                if (variant.isHiLo()) {
+                    try {
+                        // Empty string = hi-lo game but no qualifying low (distinguishes from
+                        // null = not a hi-lo game at all)
+                        myCurrentLowHand = variant.evaluateLowHand(myCards, communityCards)
+                                .map(com.poker.engine.eval.LowHandResult::description)
+                                .orElse("");
+                    } catch (Exception e) {
+                        LOG.debugf("Could not evaluate current low hand for %s: %s", playerId, e.getMessage());
+                    }
+                }
+            }
+        }
+
         return new GameStateView(
                 playerId,
                 requestingPlayer.getHoleCards(),
@@ -226,7 +258,9 @@ public class GameSession {
                 streetBet,
                 playerBets,
                 lastActions,
-                raiseBounds);
+                raiseBounds,
+                myCurrentHighHand,
+                myCurrentLowHand);
     }
 
     // ── Accessors ────────────────────────────────────────────────────────────

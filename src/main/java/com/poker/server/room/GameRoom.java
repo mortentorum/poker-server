@@ -672,6 +672,7 @@ public class GameRoom {
 
         // Build hand descriptions using the variant's evaluator (respects Omaha 2+3 rule)
         Map<String, String> hands = new LinkedHashMap<>();
+        Map<String, List<com.poker.engine.card.Card>> handCards = new LinkedHashMap<>();
         List<Player> notFolded = session.getPlayers().stream()
                 .filter(p -> !p.isFolded()).toList();
 
@@ -682,6 +683,7 @@ public class GameRoom {
                     try {
                         HandResult result = variant.evaluateHand(p.getHoleCards(), community);
                         hands.put(p.getName(), result.rank().name());
+                        handCards.put(p.getName(), result.bestFive());
                     } catch (Exception e) {
                         LOG.warnf("Could not evaluate hand for %s: %s",
                                 p.getName(), e.getMessage());
@@ -733,7 +735,7 @@ public class GameRoom {
         }
 
         broadcast(new OutboundMessage.HandResult(
-                winnerNames, hands, totalPot, highWinners, lowWinners, noLowQualified));
+                winnerNames, hands, totalPot, highWinners, lowWinners, noLowQualified, handCards));
         // Hand is over — canRebuy may now be true for some players
         broadcastScoreboard();
 

@@ -69,15 +69,17 @@ public sealed interface OutboundMessage
             int pot,
             List<WinnerInfo> highWinners,
             List<WinnerInfo> lowWinners,
-            boolean noLowQualified
+            boolean noLowQualified,
+            Map<String, List<com.poker.engine.card.Card>> handCards
     ) implements OutboundMessage {
 
         /** Convenience constructor for high-only games. */
         public static HandResult highOnly(List<String> winners,
                                           Map<String, String> hands,
                                           int pot,
-                                          List<WinnerInfo> highWinners) {
-            return new HandResult(winners, hands, pot, highWinners, List.of(), false);
+                                          List<WinnerInfo> highWinners,
+                                          Map<String, List<com.poker.engine.card.Card>> handCards) {
+            return new HandResult(winners, hands, pot, highWinners, List.of(), false, handCards);
         }
     }
 

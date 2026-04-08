@@ -1,7 +1,8 @@
-import type { GameState, HandResultMessage } from '../types/game';
+import type { Card, GameState, HandResultMessage } from '../types/game';
 import type { ActionType } from '../types/game';
+import type { Settings } from '../hooks/useSettings';
 import ActionPanel from './ActionPanel';
-import CardDisplay from './CardDisplay';
+import CardDisplay, { RANK_LABEL, SUIT_SYMBOL } from './CardDisplay';
 import PlayerSeat from './PlayerSeat';
 import PotDisplay from './PotDisplay';
 import './PokerTable.css';
@@ -12,6 +13,7 @@ interface Props {
   isHost: boolean;
   connectedPlayers: string[];
   lastHandResult: HandResultMessage | null;
+  settings: Settings;
   onAction: (action: ActionType, amount?: number) => void;
   onStartHand: () => void;
 }
@@ -31,12 +33,48 @@ const SEAT_POSITIONS: Array<{ top: string; left: string }> = [
   { top: '82%', left: '50%'  }, // 7 — (overflow, same as 0)
 ];
 
+/** Format the hand rank enum string for display: "TWO_PAIR" → "TWO PAIR" */
+function formatRank(rank: string): string {
+  return rank.replace(/_/g, ' ');
+}
+
+/**
+ * Formats up to 5 bestFive cards as compact rank+suit text.
+ * Example: [A♥, A♠, K♦, K♣, 7♣] → "A♥ A♠ K♦ K♣ 7♣"
+ */
+function formatBestFive(cards: Card[]): string {
+  return cards
+    .map(c => `${RANK_LABEL[c.rank] ?? c.rank}${SUIT_SYMBOL[c.suit] ?? c.suit}`)
+    .join(' ');
+}
+
+/**
+ * Friendly label for the current hand indicator.
+ *
+ * Backend convention:
+ *   myCurrentLowHand === null/undefined → not a hi-lo game → show high hand only
+ *   myCurrentLowHand === ""             → hi-lo game, no qualifying low
+ *   myCurrentLowHand === "A-2-3-4-6"   → hi-lo game with qualifying low
+ */
+function formatCurrentHand(highHand: string | undefined | null, lowHand: string | undefined | null): string | null {
+  if (!highHand) return null;
+  const high = formatRank(highHand);
+  if (lowHand === null || lowHand === undefined) {
+    // High-only game — never show "No low"
+    return high;
+  }
+  // Hi-Lo game
+  const lowPart = lowHand !== '' ? `Low: ${lowHand}` : 'No low';
+  return `${high} · ${lowPart}`;
+}
+
 export default function PokerTable({
   gameState,
   myId,
   isHost,
   connectedPlayers,
   lastHandResult,
+  settings,
   onAction,
   onStartHand,
 }: Props) {
@@ -47,6 +85,13 @@ export default function PokerTable({
 
   // Find my seat index from the player list
   const myIndex = gameState.players.findIndex(p => p.id === myId);
+
+  const { fourColorDeck: fourColor, showCurrentHand } = settings;
+
+  // Current hand label shown near my hole cards
+  const currentHandLabel = (handInProgress && showCurrentHand)
+    ? formatCurrentHand(gameState.myCurrentHighHand, gameState.myCurrentLowHand)
+    : null;
 
   return (
     <div className="table-wrapper">
@@ -79,6 +124,7 @@ export default function PokerTable({
                     ? lastHandResult.hands[player.name]
                     : undefined
                 }
+                fourColor={fourColor}
               />
             </div>
           );
@@ -94,7 +140,7 @@ export default function PokerTable({
           {/* Community cards */}
           <div className="community-cards">
             {gameState.communityCards.map((card, i) => (
-              <CardDisplay key={i} card={card} />
+              <CardDisplay key={i} card={card} fourColor={fourColor} />
             ))}
             {/* Placeholders */}
             {Array.from({ length: Math.max(0, 5 - gameState.communityCards.length) }).map(
@@ -127,7 +173,7 @@ export default function PokerTable({
                     <span className="winner-banner__hilo-label">High:</span>
                     {lastHandResult.highWinners.map(w => (
                       <span key={w.playerName} className="winner-banner__hilo-winner">
-                        {w.playerName} ({w.hand.replace(/_/g, ' ')}) +{w.chips}
+                        {w.playerName} ({formatRank(w.hand)}) +{w.chips}
                       </span>
                     ))}
                   </div>
@@ -140,6 +186,18 @@ export default function PokerTable({
                     ))}
                   </div>
                   <div className="winner-banner__pot">{lastHandResult.pot} chips</div>
+                  {/* Per-player best-five cards */}
+                  {lastHandResult.handCards && Object.keys(lastHandResult.handCards).length > 0 && (
+                    <div className="winner-banner__hands">
+                      {Object.entries(lastHandResult.handCards).map(([name, cards]) => (
+                        <span key={name} className="winner-banner__hand">
+                          {name}: {lastHandResult.hands[name] ? formatRank(lastHandResult.hands[name]) : ''}
+                          {' '}
+                          <span className="winner-banner__cards">{formatBestFive(cards)}</span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </>
               ) : lastHandResult.noLowQualified && lastHandResult.highWinners.length > 0 ? (
                 <>
@@ -152,7 +210,10 @@ export default function PokerTable({
                     <div className="winner-banner__hands">
                       {Object.entries(lastHandResult.hands).map(([name, rank]) => (
                         <span key={name} className="winner-banner__hand">
-                          {name}: {rank.replace(/_/g, ' ')}
+                          {name}: {formatRank(rank)}
+                          {lastHandResult.handCards?.[name] && (
+                            <> <span className="winner-banner__cards">{formatBestFive(lastHandResult.handCards[name])}</span></>
+                          )}
                         </span>
                       ))}
                     </div>
@@ -170,7 +231,10 @@ export default function PokerTable({
                     <div className="winner-banner__hands">
                       {Object.entries(lastHandResult.hands).map(([name, rank]) => (
                         <span key={name} className="winner-banner__hand">
-                          {name}: {rank.replace(/_/g, ' ')}
+                          {name}: {formatRank(rank)}
+                          {lastHandResult.handCards?.[name] && (
+                            <> <span className="winner-banner__cards">{formatBestFive(lastHandResult.handCards[name])}</span></>
+                          )}
                         </span>
                       ))}
                     </div>
@@ -189,9 +253,15 @@ export default function PokerTable({
         {/* ── My hole cards (larger display at the bottom) ──────────────── */}
         {myIndex >= 0 && gameState.myHoleCards.length > 0 && (
           <div className="my-hole-cards">
-            {gameState.myHoleCards.map((card, i) => (
-              <CardDisplay key={i} card={card} />
-            ))}
+            {/* Current best hand indicator — sits above the cards */}
+            {currentHandLabel && (
+              <div className="my-current-hand">{currentHandLabel}</div>
+            )}
+            <div className="my-hole-cards__row">
+              {gameState.myHoleCards.map((card, i) => (
+                <CardDisplay key={i} card={card} fourColor={fourColor} />
+              ))}
+            </div>
           </div>
         )}
       </div>

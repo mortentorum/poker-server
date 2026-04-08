@@ -1,6 +1,12 @@
+/* ── Card dimensions — edit these two variables to resize all cards ─────────── */
+:root {
+  --card-w: 52px;
+  --card-h: 74px;
+}
+
 .card {
-  width: 52px;
-  height: 74px;
+  width: var(--card-w);
+  height: var(--card-h);
   border-radius: 6px;
   border: 1px solid #ccc;
   display: flex;
@@ -16,13 +22,13 @@
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
 }
 
-.card--red {
-  color: #c0392b;
-}
+/* ── Standard two-colour ─────────────────────────────────────────────────────── */
+.card--red   { color: #c0392b; }
+.card--black { color: #1a1a1a; }
 
-.card--black {
-  color: #1a1a1a;
-}
+/* ── Four-colour extras ──────────────────────────────────────────────────────── */
+.card--blue  { color: #1a6ab5; }
+.card--green { color: #2e7d32; }
 
 .card--back {
   background: repeating-linear-gradient(

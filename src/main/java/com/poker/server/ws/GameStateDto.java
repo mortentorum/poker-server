@@ -35,7 +35,9 @@ public record GameStateDto(
         int minRaiseTo,
         int maxRaiseTo,
         Map<String, String> lastActions,
-        long actionDeadlineMs
+        long actionDeadlineMs,
+        String myCurrentHighHand,
+        String myCurrentLowHand
 ) {
     public static GameStateDto from(GameStateView view, int dealerSeatIndex, long actionDeadlineMs) {
         List<PlayerView> pvs = view.players();
@@ -81,7 +83,9 @@ public record GameStateDto(
                 minRaiseTo,
                 maxRaiseTo,
                 view.lastActions(),
-                actionDeadlineMs
+                actionDeadlineMs,
+                view.myCurrentHighHand(),
+                view.myCurrentLowHand()
         );
     }
 

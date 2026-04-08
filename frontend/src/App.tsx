@@ -8,6 +8,7 @@ import PokerTable from './components/PokerTable';
 import Scoreboard from './components/Scoreboard';
 import AdminPanel from './components/AdminPanel';
 import { useWebSocket } from './hooks/useWebSocket';
+import { useSettings } from './hooks/useSettings';
 import './App.css';
 
 // ── Root: wrap everything in AuthProvider ─────────────────────────────────────
@@ -187,6 +188,9 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
   const myId       = player?.id ?? '';
   const myName     = player?.displayName ?? '';
 
+  const { settings, update: updateSettings } = useSettings();
+  const [showSettings, setShowSettings] = useState(false);
+
   const {
     gameState,
     connectedPlayers,
@@ -225,10 +229,42 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
           <span className={`conn-dot ${connected ? 'conn-dot--on' : 'conn-dot--off'}`} />
           {connected ? 'Connected' : 'Reconnecting…'}
         </div>
-        <button className="game-header__leave" onClick={onLeave}>
-          Leave
-        </button>
+        <div className="game-header__actions">
+          <button
+            className={`game-header__settings-btn ${showSettings ? 'game-header__settings-btn--active' : ''}`}
+            onClick={() => setShowSettings(s => !s)}
+            title="Settings"
+          >
+            ⚙
+          </button>
+          <button className="game-header__leave" onClick={onLeave}>
+            Leave
+          </button>
+        </div>
       </header>
+
+      {/* ── Settings panel ──────────────────────────────────────────────── */}
+      {showSettings && (
+        <div className="settings-panel">
+          <label className="settings-panel__item">
+            <input
+              type="checkbox"
+              checked={settings.fourColorDeck}
+              onChange={e => updateSettings({ fourColorDeck: e.target.checked })}
+            />
+            Four-color deck
+            <span className="settings-panel__hint">♥ red  ♦ blue  ♣ green  ♠ black</span>
+          </label>
+          <label className="settings-panel__item">
+            <input
+              type="checkbox"
+              checked={settings.showCurrentHand}
+              onChange={e => updateSettings({ showCurrentHand: e.target.checked })}
+            />
+            Show my current best hand
+          </label>
+        </div>
+      )}
 
       {/* ── Error toast ─────────────────────────────────────────────────── */}
       {error && <div className="error-toast">{error}</div>}
@@ -264,6 +300,7 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
               isHost={isHost}
               connectedPlayers={connectedPlayers}
               lastHandResult={lastHandResult}
+              settings={settings}
               onAction={sendAction}
               onStartHand={startHand}
             />

@@ -153,9 +153,9 @@ public final class OmahaHandEvaluator {
     }
 
     private static void requireCommunity(List<Card> community) {
-        if (community.size() != 5) {
+        if (community.size() < 3) {
             throw new IllegalArgumentException(
-                    "Need exactly 5 community cards, got " + community.size());
+                    "Need at least 3 community cards for Omaha evaluation, got " + community.size());
         }
     }
 }

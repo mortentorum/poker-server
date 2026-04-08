@@ -8,10 +8,16 @@
 
 # UI
 
-1. [ ] Option to use four color deck, add to a setting panel, and persist for user
-2. [ ] Larger cards, make it easy configurable in code so I can test with the UI
-3. [ ] Possible to use keyboard to avoid mouse. Call/Check (C), Raise (R), Bet (B). After Raise/Bet, type with numbers
+1. [x] Option to use four color deck, add to a setting panel, and persist for user
+2. [x] Larger cards, make it easy configurable in code so I can test with the UI
+3. [x] Possible to use keyboard to avoid mouse. Call/Check (C), Raise (R), Bet (B). After Raise/Bet, type with numbers
 and enter to confirm
+4. [x] When listing winning hand, include which cards was used. Example when listing TWO PAIRS, also list the
+two pairs. Example TWO PAIRS (AA KK)
+5. [x] During the game, show this players current best hand. Example during Flop, HIGH-CARD, then turn comes
+and user get a pair, switch to PAIR. Etc. Add an user option for this placed same place as four colour deck. (Point 1)
+Also consider Hi/Lo games, then list both High and Low (and if no low qualifies, state this)
+
 
 
 
