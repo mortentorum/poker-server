@@ -9,6 +9,7 @@ import com.poker.server.repo.HandHistoryRepository;
 import com.poker.server.repo.PlayerAccountRepository;
 import com.poker.server.repo.PlayerGameResultRepository;
 import io.quarkus.security.Authenticated;
+import io.smallrye.common.annotation.Blocking;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.*;
@@ -30,6 +31,7 @@ import java.util.stream.Collectors;
 @Path("/api/scoreboard")
 @Produces(MediaType.APPLICATION_JSON)
 @Authenticated
+@Blocking  // all methods do multiple JDBC queries — must not run on the Vert.x event loop
 public class ScoreboardResource {
 
     @Inject PlayerGameResultRepository resultRepo;

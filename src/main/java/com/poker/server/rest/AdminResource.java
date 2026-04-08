@@ -5,6 +5,7 @@ import com.poker.server.model.PlayerAccount;
 import com.poker.server.repo.InviteCodeRepository;
 import com.poker.server.repo.PlayerAccountRepository;
 import io.quarkus.security.identity.SecurityIdentity;
+import io.smallrye.common.annotation.Blocking;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -32,6 +33,7 @@ import java.util.UUID;
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
 @RolesAllowed("ADMIN")
+@Blocking  // all methods do JDBC via Hibernate — must not run on the Vert.x event loop
 public class AdminResource {
 
     /**

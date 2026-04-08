@@ -6,6 +6,7 @@ import com.poker.server.model.PlayerAccount;
 import com.poker.server.repo.InviteCodeRepository;
 import com.poker.server.repo.PlayerAccountRepository;
 import io.quarkus.security.Authenticated;
+import io.smallrye.common.annotation.Blocking;
 import io.vertx.ext.web.RoutingContext;
 import jakarta.annotation.security.PermitAll;
 import jakarta.inject.Inject;
@@ -33,6 +34,7 @@ import java.util.UUID;
 @Path("/api/auth")
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
+@Blocking  // DB queries + BCrypt hashing are blocking — must not run on the Vert.x event loop
 public class AuthResource {
 
     private static final Logger LOG = Logger.getLogger(AuthResource.class);
