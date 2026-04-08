@@ -3,7 +3,7 @@ package com.poker.server.room;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.poker.engine.game.GameConfig;
 import com.poker.engine.game.GameVariant;
-import com.poker.engine.game.TexasHoldemVariant;
+import com.poker.engine.game.VariantRegistry;
 import com.poker.server.service.GamePersistenceService;
 import com.poker.server.service.RoomStateService;
 import io.quarkus.runtime.StartupEvent;
@@ -36,7 +36,6 @@ public class RoomManager {
     private static final int    ID_LEN   = 6;
 
     private final ConcurrentHashMap<String, GameRoom> rooms = new ConcurrentHashMap<>();
-    private final GameVariant variant = new TexasHoldemVariant();
 
     @Inject ObjectMapper            objectMapper;
     @Inject OpenConnections         openConnections;
@@ -57,11 +56,12 @@ public class RoomManager {
             List<RoomStateService.RoomSnapshot> snapshots = roomStateService.loadAll();
             for (RoomStateService.RoomSnapshot snap : snapshots) {
                 if (rooms.containsKey(snap.roomId())) continue; // shouldn't happen
+                GameVariant variant = resolveVariant(snap.variantKey());
                 GameRoom room = new GameRoom(snap, variant, objectMapper,
                         openConnections, vertx, persistenceService, roomStateService);
                 rooms.put(snap.roomId(), room);
-                LOG.infof("Restored room %s ('%s') with %d player(s)",
-                        snap.roomId(), snap.roomName(), snap.players().size());
+                LOG.infof("Restored room %s ('%s') [%s] with %d player(s)",
+                        snap.roomId(), snap.roomName(), snap.variantKey(), snap.players().size());
             }
         } catch (Exception e) {
             LOG.errorf("Failed to restore rooms from persistent state: %s", e.getMessage());
@@ -70,13 +70,29 @@ public class RoomManager {
 
     // ── Public API ────────────────────────────────────────────────────────────
 
-    public String createRoom(GameConfig config, String hostPlayerId, String roomName) {
+    /**
+     * Creates a new room with the specified variant.
+     *
+     * @param config      game configuration (blinds, chips, timer)
+     * @param variantKey  variant identifier from {@link VariantRegistry}
+     *                    (e.g. "TEXAS_HOLDEM", "OMAHA_HILO")
+     * @param hostPlayerId the creating player's ID
+     * @param roomName    optional display name; falls back to the room ID
+     * @return the newly created room's ID
+     */
+    public String createRoom(GameConfig config, String variantKey,
+                             String hostPlayerId, String roomName) {
+        String effectiveVariant = (variantKey == null || variantKey.isBlank())
+                ? "TEXAS_HOLDEM" : variantKey.trim().toUpperCase();
+
+        GameVariant variant = resolveVariant(effectiveVariant);
+
         String roomId        = generateRoomId();
         String effectiveName = (roomName == null || roomName.isBlank()) ? roomId : roomName.strip();
 
         // Persist room definition immediately (before any player connects)
         try {
-            roomStateService.saveRoom(roomId, effectiveName, hostPlayerId, config);
+            roomStateService.saveRoom(roomId, effectiveName, hostPlayerId, config, effectiveVariant);
         } catch (Exception e) {
             LOG.warnf("Could not persist room state for %s: %s", roomId, e.getMessage());
         }
@@ -90,11 +106,12 @@ public class RoomManager {
             gameRecordId = null;
         }
 
-        GameRoom room = new GameRoom(roomId, effectiveName, config, variant, hostPlayerId,
-                objectMapper, openConnections, vertx,
+        GameRoom room = new GameRoom(roomId, effectiveName, config, variant, effectiveVariant,
+                hostPlayerId, objectMapper, openConnections, vertx,
                 persistenceService, gameRecordId, roomStateService);
         rooms.put(roomId, room);
-        LOG.infof("Room %s ('%s') created by %s", roomId, effectiveName, hostPlayerId);
+        LOG.infof("Room %s ('%s') [%s] created by %s",
+                roomId, effectiveName, effectiveVariant, hostPlayerId);
         return roomId;
     }
 
@@ -128,6 +145,15 @@ public class RoomManager {
     }
 
     // ── Internal ──────────────────────────────────────────────────────────────
+
+    private static GameVariant resolveVariant(String key) {
+        try {
+            return VariantRegistry.get(key);
+        } catch (IllegalArgumentException e) {
+            LOG.warnf("Unknown variant key '%s', falling back to TEXAS_HOLDEM", key);
+            return VariantRegistry.get("TEXAS_HOLDEM");
+        }
+    }
 
     private String generateRoomId() {
         SecureRandom rng = new SecureRandom();

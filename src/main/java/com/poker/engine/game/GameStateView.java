@@ -24,6 +24,8 @@ import java.util.Set;
  * @param streetBet       current bet level for this street (0 = no bet yet)
  * @param playerBets      each player's total contribution to the pot this street
  * @param lastActions     last action text per player this street (e.g. "Check", "Bet 20")
+ * @param raiseBounds     min/max raise bounds for this player when RAISE is valid;
+ *                        {@code null} when RAISE is not a valid action
  */
 public record GameStateView(
         String playerId,
@@ -37,4 +39,5 @@ public record GameStateView(
         int handNumber,
         int streetBet,
         Map<String, Integer> playerBets,
-        Map<String, String> lastActions) {}
+        Map<String, String> lastActions,
+        RaiseBounds raiseBounds) {}

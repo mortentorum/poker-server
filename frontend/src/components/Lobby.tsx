@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import type { GameConfig, RoomSummary } from '../types/game';
+import { VARIANTS } from '../types/game';
 import './Lobby.css';
 
 interface Props {
@@ -21,6 +22,7 @@ export default function Lobby({ onJoin }: Props) {
   const [rooms,        setRooms]        = useState<RoomSummary[]>([]);
   const [error,        setError]        = useState<string | null>(null);
   const [config,       setConfig]       = useState<GameConfig>(DEFAULT_CONFIG);
+  const [variantKey,   setVariantKey]   = useState('TEXAS_HOLDEM');
   const [showAdvanced, setShowAdvanced] = useState(false);
 
   useEffect(() => {
@@ -45,7 +47,7 @@ export default function Lobby({ onJoin }: Props) {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ config, roomName: roomName.trim() || null }),
+        body: JSON.stringify({ config, roomName: roomName.trim() || null, variantKey }),
       });
       if (!res.ok) {
         const body = await res.json() as { error?: string };
@@ -102,6 +104,20 @@ export default function Lobby({ onJoin }: Props) {
 
           {showAdvanced && (
             <div className="lobby__settings">
+              <label>
+                Game variant
+                <select
+                  className="lobby__input lobby__input--sm"
+                  value={variantKey}
+                  onChange={e => setVariantKey(e.target.value)}
+                >
+                  {VARIANTS.map(v => (
+                    <option key={v.key} value={v.key}>
+                      {v.label} ({v.bettingStructure})
+                    </option>
+                  ))}
+                </select>
+              </label>
               <label>
                 Room name (optional)
                 <input
@@ -192,7 +208,9 @@ export default function Lobby({ onJoin }: Props) {
                 <span className="lobby__room-name">{room.roomName}</span>
                 <span className="lobby__room-id">{room.roomId}</span>
                 <span className="lobby__room-meta">
-                  {room.blinds} blinds · {room.startingChips} chips · {room.connectedPlayerCount}/{room.maxPlayers} players
+                  {VARIANTS.find(v => v.key === room.variant)?.label ?? room.variant}
+                  {' · '}{room.blinds} blinds · {room.startingChips} chips
+                  {' · '}{room.connectedPlayerCount}/{room.maxPlayers} players
                 </span>
                 {room.connectedPlayers.length > 0 && (
                   <span className="lobby__room-players">

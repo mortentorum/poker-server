@@ -29,6 +29,10 @@ public class RoomState extends PanacheEntityBase {
     public int bigBlind;
     public int actionTimeoutSeconds;
 
+    /** Variant key (e.g. "TEXAS_HOLDEM", "OMAHA_HILO"). */
+    @Column(nullable = false)
+    public String variantKey = "TEXAS_HOLDEM";
+
     /** Player ID of the dealer from the last completed hand; null if no hand has been played. */
     public String lastDealerPlayerId;
 

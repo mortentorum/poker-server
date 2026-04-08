@@ -27,9 +27,10 @@ export default function ActionPanel({ gameState, myId, onAction }: Props) {
   const myStreetBet = me?.currentBet ?? 0;
   const callAmount = gameState.streetBet - myStreetBet;
 
-  // Slider bounds come from the server's minRaiseTo; max is my chips + already committed
+  // Slider bounds from the server's raise bounds.
+  // maxRaiseTo > 0 means the server has supplied a pot-limit cap; otherwise use all-in.
   const minRaise = gameState.minRaiseTo > 0 ? gameState.minRaiseTo : gameState.streetBet + 1;
-  const maxRaise = myChips + myStreetBet; // total bet level (my chips + already in)
+  const maxRaise = gameState.maxRaiseTo > 0 ? gameState.maxRaiseTo : myChips + myStreetBet;
 
   // Countdown for my own turn
   const deadline = isMyTurn ? gameState.actionDeadlineMs : 0;

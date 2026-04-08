@@ -3,6 +3,7 @@ package com.poker.engine.game;
 import com.poker.engine.card.Card;
 import com.poker.engine.card.Deck;
 import com.poker.engine.eval.HandResult;
+import com.poker.engine.eval.LowHandResult;
 
 import java.util.*;
 
@@ -27,6 +28,24 @@ public class GameSession {
     private BettingRound currentBettingRound;
     private Pot         pot;
     private Deck        deck;
+
+    /** Populated after each showdown resolution; {@code null} until first hand. */
+    private HandResolution lastHandResolution;
+
+    // ── Hand resolution result ────────────────────────────────────────────────
+
+    /**
+     * Details of the most recently resolved hand, available for display in
+     * the hand-result message.
+     *
+     * @param highHands  playerID → best high hand for non-folded players
+     * @param lowHands   playerID → best low hand (only players with qualifying lows)
+     * @param isHiLo     {@code true} when the variant is Hi-Lo
+     */
+    public record HandResolution(
+            Map<String, HandResult> highHands,
+            Map<String, LowHandResult> lowHands,
+            boolean isHiLo) {}
 
     // ── Constructors ─────────────────────────────────────────────────────────
 
@@ -56,6 +75,11 @@ public class GameSession {
     public GameSession(GameVariant variant, GameConfig config,
                        List<Player> players, Random random, int initialDealerPosition) {
         if (players.size() < 2) throw new IllegalArgumentException("Need at least 2 players");
+        int maxP = variant.maxPlayers();
+        if (players.size() > maxP) {
+            throw new IllegalArgumentException(
+                    variant.name() + " supports at most " + maxP + " players; got " + players.size());
+        }
         this.variant  = variant;
         this.config   = config;
         this.players  = new ArrayList<>(players);
@@ -79,6 +103,7 @@ public class GameSession {
     public void startHand() {
         handNumber++;
         communityCards = new ArrayList<>();
+        lastHandResolution = null;
         pot = new Pot();
 
         // Shuffle a fresh deck using the session's Random for reproducibility
@@ -125,8 +150,10 @@ public class GameSession {
         initialContributions.put(bb.getId(), bbAmount);
 
         currentStage = GameStage.PRE_FLOP;
+        // For pre-flop, blinds are part of this round's contributions; preRoundPot = 0
         currentBettingRound = new BettingRound(
-                preFlopOrder, config.bigBlind(), initialContributions, bbAmount);
+                preFlopOrder, config.bigBlind(), initialContributions, bbAmount,
+                variant.bettingStructure(), 0);
     }
 
     /**
@@ -176,6 +203,10 @@ public class GameSession {
                 ? currentBettingRound.getValidActions(requestingPlayer)
                 : Set.of();
 
+        RaiseBounds raiseBounds = (currentBettingRound != null)
+                ? currentBettingRound.getRaiseBounds(requestingPlayer)
+                : null;
+
         int streetBet = (currentBettingRound != null) ? currentBettingRound.getCurrentBet() : 0;
         Map<String, Integer> playerBets = (currentBettingRound != null)
                 ? currentBettingRound.getPlayerContributions() : Map.of();
@@ -194,16 +225,18 @@ public class GameSession {
                 handNumber,
                 streetBet,
                 playerBets,
-                lastActions);
+                lastActions,
+                raiseBounds);
     }
 
     // ── Accessors ────────────────────────────────────────────────────────────
 
-    public GameStage getCurrentStage()     { return currentStage; }
-    public List<Card> getCommunityCards()  { return Collections.unmodifiableList(communityCards); }
-    public int        getHandNumber()      { return handNumber; }
-    public int        getDealerPosition()  { return dealerPosition; }
-    public List<Player> getPlayers()       { return Collections.unmodifiableList(players); }
+    public GameStage getCurrentStage()       { return currentStage; }
+    public List<Card> getCommunityCards()    { return Collections.unmodifiableList(communityCards); }
+    public int        getHandNumber()        { return handNumber; }
+    public int        getDealerPosition()    { return dealerPosition; }
+    public List<Player> getPlayers()         { return Collections.unmodifiableList(players); }
+    public HandResolution getLastHandResolution() { return lastHandResolution; }
 
     /** The ID of the player whose turn it is, or {@code null} if no action is pending. */
     public String getCurrentPlayerId() {
@@ -243,7 +276,11 @@ public class GameSession {
         int sbPos = nextNonFoldedSeat(dealerPosition);
         List<Player> postFlopOrder = activeSeatOrder(sbPos);
 
-        currentBettingRound = new BettingRound(postFlopOrder, config.bigBlind());
+        // preRoundPot = all chips in the pot at the start of this street
+        int preRoundPot = pot.getTotalAmount();
+        currentBettingRound = new BettingRound(
+                postFlopOrder, config.bigBlind(),
+                variant.bettingStructure(), preRoundPot);
 
         // If every remaining player is all-in, skip to the next stage automatically
         boolean allAllIn = postFlopOrder.stream()
@@ -265,14 +302,32 @@ public class GameSession {
         Map<String, Integer> winnings;
 
         if (notFolded.size() == 1) {
+            // Uncontested — sole survivor takes the pot
             winnings = Map.of(notFolded.get(0).getId(), pot.getTotalAmount());
+            lastHandResolution = new HandResolution(Map.of(), Map.of(), variant.isHiLo());
+        } else if (variant.isHiLo()) {
+            // Hi-Lo: split pot between best high and best qualifying low
+            Map<String, HandResult> highHands = new LinkedHashMap<>();
+            Map<String, LowHandResult> lowHands = new LinkedHashMap<>();
+
+            for (Player p : notFolded) {
+                highHands.put(p.getId(),
+                        variant.evaluateHand(p.getHoleCards(), communityCards));
+                variant.evaluateLowHand(p.getHoleCards(), communityCards)
+                        .ifPresent(low -> lowHands.put(p.getId(), low));
+            }
+
+            winnings = HiLoPotResolver.resolve(pot, highHands, lowHands);
+            lastHandResolution = new HandResolution(highHands, lowHands, true);
         } else {
+            // High-only: standard resolution
             Map<String, HandResult> hands = new LinkedHashMap<>();
             for (Player p : notFolded) {
                 hands.put(p.getId(),
                         variant.evaluateHand(p.getHoleCards(), communityCards));
             }
             winnings = pot.resolve(hands);
+            lastHandResolution = new HandResolution(hands, Map.of(), false);
         }
 
         for (Map.Entry<String, Integer> entry : winnings.entrySet()) {

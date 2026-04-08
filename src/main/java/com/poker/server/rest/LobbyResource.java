@@ -1,6 +1,7 @@
 package com.poker.server.rest;
 
 import com.poker.engine.game.GameConfig;
+import com.poker.engine.game.VariantRegistry;
 import com.poker.server.room.GameRoom;
 import com.poker.server.room.RoomManager;
 import io.quarkus.security.Authenticated;
@@ -35,9 +36,12 @@ public class LobbyResource {
 
     /**
      * POST /api/lobby/create — request body.
-     * {@code hostName} is no longer required; the authenticated display-name is used.
+     *
+     * @param config     game configuration (blinds, chips, timer)
+     * @param roomName   optional display name
+     * @param variantKey variant identifier; defaults to "TEXAS_HOLDEM" if null/blank
      */
-    public record CreateRoomRequest(GameConfig config, String roomName) {}
+    public record CreateRoomRequest(GameConfig config, String roomName, String variantKey) {}
 
     public record CreateRoomResponse(String roomId, String roomName) {}
 
@@ -78,10 +82,20 @@ public class LobbyResource {
                     .build();
         }
 
+        String variantKey = (req.variantKey() == null || req.variantKey().isBlank())
+                ? "TEXAS_HOLDEM" : req.variantKey().trim().toUpperCase();
+
+        if (!VariantRegistry.isValid(variantKey)) {
+            return Response.status(Response.Status.BAD_REQUEST)
+                    .entity("{\"error\":\"Unknown variant: " + variantKey + "\"}")
+                    .build();
+        }
+
         String hostPlayerId = identity.getAttribute("playerId");
 
         try {
-            String roomId = roomManager.createRoom(req.config(), hostPlayerId, req.roomName());
+            String roomId = roomManager.createRoom(req.config(), variantKey,
+                    hostPlayerId, req.roomName());
             GameRoom room = roomManager.getRoom(roomId);
             return Response.ok(new CreateRoomResponse(roomId, room.getRoomName())).build();
         } catch (IllegalArgumentException e) {
@@ -148,8 +162,8 @@ public class LobbyResource {
                 room.getRoomId(),
                 room.getRoomName(),
                 connected,
-                8,
-                "TEXAS_HOLDEM",
+                room.getVariant().maxPlayers(),
+                room.getVariantKey(),
                 cfg.smallBlind() + "/" + cfg.bigBlind(),
                 cfg.startingChips(),
                 status,

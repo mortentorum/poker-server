@@ -40,6 +40,7 @@ public class RoomStateService {
     public record RoomSnapshot(
             String roomId, String roomName,
             String hostPlayerId, GameConfig config,
+            String variantKey,
             String lastDealerPlayerId,
             List<PlayerSnapshot> players) {}
 
@@ -48,7 +49,7 @@ public class RoomStateService {
     /** Creates the persistent room definition when a room is first opened. */
     @Transactional
     public void saveRoom(String roomId, String roomName,
-                         String hostPlayerId, GameConfig config) {
+                         String hostPlayerId, GameConfig config, String variantKey) {
         RoomState rs       = new RoomState();
         rs.roomId          = roomId;
         rs.roomName        = roomName;
@@ -57,10 +58,11 @@ public class RoomStateService {
         rs.smallBlind      = config.smallBlind();
         rs.bigBlind        = config.bigBlind();
         rs.actionTimeoutSeconds = config.actionTimeoutSeconds();
+        rs.variantKey      = variantKey != null ? variantKey : "TEXAS_HOLDEM";
         rs.createdAt       = Instant.now();
         rs.updatedAt       = rs.createdAt;
         stateRepo.persist(rs);
-        LOG.debugf("Saved room state: %s ('%s')", roomId, roomName);
+        LOG.debugf("Saved room state: %s ('%s') [%s]", roomId, roomName, rs.variantKey);
     }
 
     /**
@@ -178,9 +180,10 @@ public class RoomStateService {
             GameConfig cfg = new GameConfig(
                     rs.startingChips, rs.smallBlind,
                     rs.bigBlind, rs.actionTimeoutSeconds);
+            String variantKey = rs.variantKey != null ? rs.variantKey : "TEXAS_HOLDEM";
             snapshots.add(new RoomSnapshot(
                     rs.roomId, rs.roomName, rs.hostPlayerId,
-                    cfg, rs.lastDealerPlayerId, players));
+                    cfg, variantKey, rs.lastDealerPlayerId, players));
         }
         LOG.infof("Loaded %d room(s) from persistent state", snapshots.size());
         return snapshots;

@@ -33,6 +33,7 @@ export interface GameState {
   dealerSeatIndex: number;
   streetBet: number;
   minRaiseTo: number;
+  maxRaiseTo: number; // 0 means no limit / same as all-in
   lastActions: Record<string, string>;
   actionDeadlineMs: number; // epoch ms when current turn expires; 0 = no timer
 }
@@ -55,10 +56,25 @@ export type InboundMessage =
   | { type: 'REBUY' }
   | { type: 'ASSIGN_HOST'; targetPlayerId: string };
 
+export interface WinnerInfo {
+  playerName: string;
+  hand: string;
+  chips: number;
+}
+
+export interface HandResultMessage {
+  winners: string[];
+  hands: Record<string, string>;
+  pot: number;
+  highWinners: WinnerInfo[];
+  lowWinners: WinnerInfo[];
+  noLowQualified: boolean;
+}
+
 export type OutboundMessage =
   | { type: 'GAME_STATE'; state: GameState }
   | { type: 'ERROR'; message: string }
-  | { type: 'HAND_RESULT'; winners: string[]; hands: Record<string, string>; pot: number }
+  | ({ type: 'HAND_RESULT' } & HandResultMessage)
   | { type: 'PLAYER_JOINED'; playerName: string; seatNumber: number }
   | { type: 'PLAYER_LEFT'; playerName: string }
   | { type: 'SCOREBOARD'; roomName: string; hostPlayerId: string; entries: ScoreEntry[] };
@@ -92,3 +108,21 @@ export interface PlayerInfo {
   displayName: string;
   role: 'PLAYER' | 'ADMIN';
 }
+
+// ── Variant metadata ──────────────────────────────────────────────────────────
+
+export interface VariantInfo {
+  key: string;
+  label: string;
+  bettingStructure: 'No-limit' | 'Pot-limit';
+}
+
+export const VARIANTS: VariantInfo[] = [
+  { key: 'TEXAS_HOLDEM',  label: "Texas Hold'em",  bettingStructure: 'No-limit'  },
+  { key: 'OMAHA',         label: 'Omaha',           bettingStructure: 'Pot-limit' },
+  { key: 'OMAHA_5',       label: 'Omaha 5',         bettingStructure: 'Pot-limit' },
+  { key: 'OMAHA_6',       label: 'Omaha 6',         bettingStructure: 'Pot-limit' },
+  { key: 'OMAHA_HILO',    label: 'Omaha Hi-Lo',     bettingStructure: 'Pot-limit' },
+  { key: 'OMAHA_5_HILO',  label: 'Omaha 5 Hi-Lo',   bettingStructure: 'Pot-limit' },
+  { key: 'OMAHA_6_HILO',  label: 'Omaha 6 Hi-Lo',   bettingStructure: 'Pot-limit' },
+];

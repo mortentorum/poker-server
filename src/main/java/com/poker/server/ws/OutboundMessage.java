@@ -15,7 +15,7 @@ import java.util.Map;
  * <pre>
  * { "type": "GAME_STATE",   "state":  { … } }
  * { "type": "ERROR",        "message": "Not your turn" }
- * { "type": "HAND_RESULT",  "winners": […], "hands": {…} }
+ * { "type": "HAND_RESULT",  "winners": […], "hands": {…}, "pot": 150 }
  * { "type": "PLAYER_JOINED","playerName": "Bob", "seatNumber": 2 }
  * { "type": "PLAYER_LEFT",  "playerName": "Bob" }
  * { "type": "SCOREBOARD",   "roomName": "…", "entries": […] }
@@ -46,14 +46,49 @@ public sealed interface OutboundMessage
     record Error(String message) implements OutboundMessage {}
 
     /**
-     * Sent at the end of a hand with winner names and optional hand descriptions.
+     * Sent at the end of a hand.
      *
-     * @param winners   names of players who won chips
-     * @param hands     playerName → hand description (e.g. "FULL_HOUSE"); empty on
-     *                  fold wins
+     * <p>For high-only games {@code highWinners} lists the winner(s) and
+     * {@code lowWinners} is empty.  For Hi-Lo games both lists are populated
+     * (a player who scoops appears in both).
+     *
+     * @param winners      display names of all players who gained chips (for
+     *                     backwards-compatible winner banner)
+     * @param hands        playerName → hand description (e.g. "FULL_HOUSE");
+     *                     empty on fold wins
+     * @param pot          total chips that changed hands
+     * @param highWinners  winner entries for the high half
+     * @param lowWinners   winner entries for the low half (empty if no
+     *                     qualifying low existed)
+     * @param noLowQualified {@code true} when the variant is Hi-Lo but no
+     *                       player held a qualifying low hand
      */
-    record HandResult(List<String> winners, Map<String, String> hands, int pot)
-            implements OutboundMessage {}
+    record HandResult(
+            List<String> winners,
+            Map<String, String> hands,
+            int pot,
+            List<WinnerInfo> highWinners,
+            List<WinnerInfo> lowWinners,
+            boolean noLowQualified
+    ) implements OutboundMessage {
+
+        /** Convenience constructor for high-only games. */
+        public static HandResult highOnly(List<String> winners,
+                                          Map<String, String> hands,
+                                          int pot,
+                                          List<WinnerInfo> highWinners) {
+            return new HandResult(winners, hands, pot, highWinners, List.of(), false);
+        }
+    }
+
+    /**
+     * Information about a single winner in a hand result.
+     *
+     * @param playerName display name
+     * @param hand       hand description (e.g. "FULL_HOUSE", "A-2-3-4-7")
+     * @param chips      chips won from this particular half/pot
+     */
+    record WinnerInfo(String playerName, String hand, int chips) {}
 
     /** Broadcast when a player connects to the room. */
     record PlayerJoined(String playerName, int seatNumber) implements OutboundMessage {}

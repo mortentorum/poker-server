@@ -1,4 +1,4 @@
-import type { GameState } from '../types/game';
+import type { GameState, HandResultMessage } from '../types/game';
 import type { ActionType } from '../types/game';
 import ActionPanel from './ActionPanel';
 import CardDisplay from './CardDisplay';
@@ -11,7 +11,7 @@ interface Props {
   myId: string;
   isHost: boolean;
   connectedPlayers: string[];
-  lastHandResult: { winners: string[]; hands: Record<string, string>; pot: number } | null;
+  lastHandResult: HandResultMessage | null;
   onAction: (action: ActionType, amount?: number) => void;
   onStartHand: () => void;
 }
@@ -120,19 +120,62 @@ export default function PokerTable({
 
           {isShowdown && lastHandResult && (
             <div className="winner-banner">
-              <div className="winner-banner__title">
-                {lastHandResult.winners.join(' & ')} win{lastHandResult.winners.length === 1 ? 's' : ''}
-                {' '}
-                <span className="winner-banner__pot">{lastHandResult.pot} chips</span>
-              </div>
-              {Object.entries(lastHandResult.hands).length > 0 && (
-                <div className="winner-banner__hands">
-                  {Object.entries(lastHandResult.hands).map(([name, rank]) => (
-                    <span key={name} className="winner-banner__hand">
-                      {name}: {rank.replace(/_/g, ' ')}
-                    </span>
-                  ))}
-                </div>
+              {/* Hi-Lo split display */}
+              {lastHandResult.highWinners.length > 0 && lastHandResult.lowWinners.length > 0 ? (
+                <>
+                  <div className="winner-banner__hilo-row">
+                    <span className="winner-banner__hilo-label">High:</span>
+                    {lastHandResult.highWinners.map(w => (
+                      <span key={w.playerName} className="winner-banner__hilo-winner">
+                        {w.playerName} ({w.hand.replace(/_/g, ' ')}) +{w.chips}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="winner-banner__hilo-row">
+                    <span className="winner-banner__hilo-label">Low:</span>
+                    {lastHandResult.lowWinners.map(w => (
+                      <span key={w.playerName} className="winner-banner__hilo-winner">
+                        {w.playerName} ({w.hand}) +{w.chips}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="winner-banner__pot">{lastHandResult.pot} chips</div>
+                </>
+              ) : lastHandResult.noLowQualified && lastHandResult.highWinners.length > 0 ? (
+                <>
+                  <div className="winner-banner__title">
+                    {lastHandResult.highWinners.map(w => w.playerName).join(' & ')} win
+                    {' '}<span className="winner-banner__pot">{lastHandResult.pot} chips</span>
+                  </div>
+                  <div className="winner-banner__note">No qualifying low</div>
+                  {Object.entries(lastHandResult.hands).length > 0 && (
+                    <div className="winner-banner__hands">
+                      {Object.entries(lastHandResult.hands).map(([name, rank]) => (
+                        <span key={name} className="winner-banner__hand">
+                          {name}: {rank.replace(/_/g, ' ')}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </>
+              ) : (
+                /* Standard high-only display */
+                <>
+                  <div className="winner-banner__title">
+                    {lastHandResult.winners.join(' & ')} win{lastHandResult.winners.length === 1 ? 's' : ''}
+                    {' '}
+                    <span className="winner-banner__pot">{lastHandResult.pot} chips</span>
+                  </div>
+                  {Object.entries(lastHandResult.hands).length > 0 && (
+                    <div className="winner-banner__hands">
+                      {Object.entries(lastHandResult.hands).map(([name, rank]) => (
+                        <span key={name} className="winner-banner__hand">
+                          {name}: {rank.replace(/_/g, ' ')}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </>
               )}
               {isHost && (
                 <button className="start-btn start-btn--next" onClick={onStartHand}>

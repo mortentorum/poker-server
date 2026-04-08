@@ -3,6 +3,7 @@ package com.poker.server.ws;
 import com.poker.engine.card.Card;
 import com.poker.engine.game.GameStateView;
 import com.poker.engine.game.PlayerAction;
+import com.poker.engine.game.RaiseBounds;
 import com.poker.engine.game.PlayerView;
 
 import java.util.List;
@@ -16,6 +17,7 @@ import java.util.Map;
  *   <li>{@code validActions} — {@code Set<PlayerAction>} → {@code List<String>}</li>
  *   <li>{@code stage}        — {@code GameStage} enum    → plain {@code String}</li>
  *   <li>{@code players}      — adds {@code seatNumber} and {@code currentBet}</li>
+ *   <li>{@code raiseBounds}  — expanded into {@code minRaiseTo} / {@code maxRaiseTo}</li>
  * </ul>
  */
 public record GameStateDto(
@@ -31,6 +33,7 @@ public record GameStateDto(
         int dealerSeatIndex,
         int streetBet,
         int minRaiseTo,
+        int maxRaiseTo,
         Map<String, String> lastActions,
         long actionDeadlineMs
 ) {
@@ -47,12 +50,21 @@ public record GameStateDto(
                 .map(GameStateDto::actionName)
                 .toList();
 
-        // Extract minimum raise total from the RAISE action if present
-        int minRaiseTo = view.validActions().stream()
-                .filter(a -> a instanceof PlayerAction.Raise)
-                .mapToInt(a -> ((PlayerAction.Raise) a).amount())
-                .findFirst()
-                .orElse(0);
+        // Extract raise bounds (min and max total bet level)
+        int minRaiseTo = 0;
+        int maxRaiseTo = 0;
+        RaiseBounds rb = view.raiseBounds();
+        if (rb != null) {
+            minRaiseTo = rb.minRaiseTo();
+            maxRaiseTo = rb.maxRaiseTo();
+        } else {
+            // Fallback: extract minRaiseTo from the RAISE action if raiseBounds is null
+            minRaiseTo = view.validActions().stream()
+                    .filter(a -> a instanceof PlayerAction.Raise)
+                    .mapToInt(a -> ((PlayerAction.Raise) a).amount())
+                    .findFirst()
+                    .orElse(0);
+        }
 
         return new GameStateDto(
                 view.playerId(),
@@ -67,6 +79,7 @@ public record GameStateDto(
                 dealerSeatIndex,
                 view.streetBet(),
                 minRaiseTo,
+                maxRaiseTo,
                 view.lastActions(),
                 actionDeadlineMs
         );

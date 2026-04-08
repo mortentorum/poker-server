@@ -2,8 +2,8 @@ package com.poker.server.room;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.poker.engine.eval.HandEvaluator;
 import com.poker.engine.eval.HandResult;
+import com.poker.engine.eval.LowHandResult;
 import com.poker.engine.game.*;
 import com.poker.server.service.GamePersistenceService;
 import com.poker.server.service.RoomStateService;
@@ -39,6 +39,7 @@ public class GameRoom {
     private final String roomName;
     private final GameConfig config;
     private final GameVariant variant;
+    private final String variantKey;
     private String hostPlayerId;
     private final ObjectMapper objectMapper;
     private final OpenConnections openConnections;
@@ -102,6 +103,30 @@ public class GameRoom {
         this.roomName           = roomName;
         this.config             = config;
         this.variant            = variant;
+        this.variantKey         = variant.getClass().getSimpleName(); // fallback; callers may pass key separately
+        this.hostPlayerId       = hostPlayerId;
+        this.objectMapper       = objectMapper;
+        this.openConnections    = openConnections;
+        this.vertx              = vertx;
+        this.persistenceService = persistenceService;
+        this.gameRecordId       = gameRecordId;
+        this.roomStateService   = roomStateService;
+    }
+
+    /**
+     * Full constructor used in production (with persistence) — includes explicit variant key.
+     */
+    public GameRoom(String roomId, String roomName, GameConfig config,
+                    GameVariant variant, String variantKey,
+                    String hostPlayerId, ObjectMapper objectMapper,
+                    OpenConnections openConnections, Vertx vertx,
+                    GamePersistenceService persistenceService, String gameRecordId,
+                    RoomStateService roomStateService) {
+        this.roomId             = roomId;
+        this.roomName           = roomName;
+        this.config             = config;
+        this.variant            = variant;
+        this.variantKey         = variantKey;
         this.hostPlayerId       = hostPlayerId;
         this.objectMapper       = objectMapper;
         this.openConnections    = openConnections;
@@ -124,6 +149,7 @@ public class GameRoom {
         this.roomName           = snapshot.roomName();
         this.config             = snapshot.config();
         this.variant            = variant;
+        this.variantKey         = snapshot.variantKey();
         this.hostPlayerId       = snapshot.hostPlayerId();
         this.objectMapper       = objectMapper;
         this.openConnections    = openConnections;
@@ -419,6 +445,8 @@ public class GameRoom {
     public String getRoomId()       { return roomId; }
     public String getRoomName()     { return roomName; }
     public GameConfig getConfig()   { return config; }
+    public GameVariant getVariant() { return variant; }
+    public String getVariantKey()   { return variantKey; }
     public String getHostPlayerId() { return hostPlayerId; }
 
     public synchronized int getPlayerCount()       { return players.size(); }
@@ -634,6 +662,15 @@ public class GameRoom {
             }
         }
 
+        // Chip deltas per player (for hi-lo winner info)
+        Map<String, Integer> chipDeltas = new LinkedHashMap<>();
+        for (Player p : session.getPlayers()) {
+            int delta = chipsAfter.getOrDefault(p.getId(), 0)
+                    - chipsBefore.getOrDefault(p.getId(), 0);
+            if (delta > 0) chipDeltas.put(p.getId(), delta);
+        }
+
+        // Build hand descriptions using the variant's evaluator (respects Omaha 2+3 rule)
         Map<String, String> hands = new LinkedHashMap<>();
         List<Player> notFolded = session.getPlayers().stream()
                 .filter(p -> !p.isFolded()).toList();
@@ -641,10 +678,9 @@ public class GameRoom {
         if (notFolded.size() > 1) {
             List<com.poker.engine.card.Card> community = session.getCommunityCards();
             for (Player p : notFolded) {
-                if (!p.getHoleCards().isEmpty()) {
+                if (!p.getHoleCards().isEmpty() && community.size() == 5) {
                     try {
-                        HandResult result = HandEvaluator.evaluate(
-                                concat(p.getHoleCards(), community));
+                        HandResult result = variant.evaluateHand(p.getHoleCards(), community);
                         hands.put(p.getName(), result.rank().name());
                     } catch (Exception e) {
                         LOG.warnf("Could not evaluate hand for %s: %s",
@@ -654,7 +690,50 @@ public class GameRoom {
             }
         }
 
-        broadcast(new OutboundMessage.HandResult(winnerNames, hands, totalPot));
+        // Build hi-lo winner lists from the session's last resolution
+        GameSession.HandResolution resolution = session.getLastHandResolution();
+        List<OutboundMessage.WinnerInfo> highWinners = new ArrayList<>();
+        List<OutboundMessage.WinnerInfo> lowWinners  = new ArrayList<>();
+        boolean noLowQualified = false;
+
+        if (resolution != null && resolution.isHiLo() && notFolded.size() > 1) {
+            Map<String, HandResult>    highHands = resolution.highHands();
+            Map<String, LowHandResult> lowHands  = resolution.lowHands();
+
+            // High winners = players in chipDeltas who have a high hand result
+            for (Player p : notFolded) {
+                if (!chipDeltas.containsKey(p.getId())) continue;
+                if (highHands.containsKey(p.getId())) {
+                    String desc = highHands.get(p.getId()).rank().name();
+                    highWinners.add(new OutboundMessage.WinnerInfo(
+                            p.getName(), desc, chipDeltas.get(p.getId())));
+                }
+            }
+            // Low winners
+            if (lowHands.isEmpty()) {
+                noLowQualified = true;
+            } else {
+                for (Player p : notFolded) {
+                    if (lowHands.containsKey(p.getId()) && chipDeltas.containsKey(p.getId())) {
+                        String desc = lowHands.get(p.getId()).description();
+                        lowWinners.add(new OutboundMessage.WinnerInfo(
+                                p.getName(), desc, chipDeltas.get(p.getId())));
+                    }
+                }
+            }
+        } else {
+            // High-only: all winners go into highWinners
+            for (Player p : session.getPlayers()) {
+                if (chipDeltas.containsKey(p.getId())) {
+                    String desc = hands.getOrDefault(p.getName(), "");
+                    highWinners.add(new OutboundMessage.WinnerInfo(
+                            p.getName(), desc, chipDeltas.get(p.getId())));
+                }
+            }
+        }
+
+        broadcast(new OutboundMessage.HandResult(
+                winnerNames, hands, totalPot, highWinners, lowWinners, noLowQualified));
         // Hand is over — canRebuy may now be true for some players
         broadcastScoreboard();
 

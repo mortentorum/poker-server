@@ -16,6 +16,8 @@ import java.util.*;
  *   <li>An <em>incomplete</em> all-in raise (amount &gt; currentBet but less
  *       than a full raise increment) updates the bet level without reopening
  *       action for players already in {@code actedAndMatched}.</li>
+ *   <li>For {@link BettingStructure#POT_LIMIT} the maximum raise is computed
+ *       from the running pot size (see {@link #getRaiseBounds}).</li>
  * </ul>
  *
  * <p>The {@link #act} method returns the number of chips the player put in so
@@ -25,6 +27,13 @@ public class BettingRound {
 
     private final int bigBlind;
     private final List<Player> actionOrder; // immutable snapshot
+    private final BettingStructure structure;
+
+    /**
+     * Chips in the pot before this betting round began (previous streets +
+     * blinds if pre-flop).  Used for the pot-limit max-raise calculation.
+     */
+    private final int preRoundPot;
 
     /** Total amount each player has contributed this round (blind postings included). */
     private final Map<String, Integer> roundContributions;
@@ -50,18 +59,31 @@ public class BettingRound {
     // ── Constructors ─────────────────────────────────────────────────────────
 
     /**
-     * Creates a post-flop betting round (no prior contributions).
+     * Creates a post-flop betting round (no prior contributions, no-limit).
      *
      * @param actionOrder players in the order they should act
      * @param bigBlind    big blind amount (sets the minimum open-raise size)
      */
     public BettingRound(List<Player> actionOrder, int bigBlind) {
-        this(actionOrder, bigBlind, Map.of(), 0);
+        this(actionOrder, bigBlind, Map.of(), 0, BettingStructure.NO_LIMIT, 0);
+    }
+
+    /**
+     * Creates a post-flop betting round with explicit betting structure.
+     *
+     * @param actionOrder  players in the order they should act
+     * @param bigBlind     big blind amount
+     * @param structure    NO_LIMIT or POT_LIMIT
+     * @param preRoundPot  total chips in the pot before this round started
+     */
+    public BettingRound(List<Player> actionOrder, int bigBlind,
+                        BettingStructure structure, int preRoundPot) {
+        this(actionOrder, bigBlind, Map.of(), 0, structure, preRoundPot);
     }
 
     /**
      * Creates a pre-flop betting round where blind amounts have already been
-     * posted.
+     * posted (no-limit).
      *
      * @param actionOrder          players in action order (UTG first)
      * @param bigBlind             big blind amount
@@ -70,10 +92,30 @@ public class BettingRound {
      */
     public BettingRound(List<Player> actionOrder, int bigBlind,
                         Map<String, Integer> initialContributions, int initialBet) {
+        this(actionOrder, bigBlind, initialContributions, initialBet,
+                BettingStructure.NO_LIMIT, 0);
+    }
+
+    /**
+     * Full constructor.
+     *
+     * @param actionOrder          players in action order
+     * @param bigBlind             big blind amount
+     * @param initialContributions map of playerID → chips already posted this round
+     * @param initialBet           current bet level at round start
+     * @param structure            betting structure (NO_LIMIT or POT_LIMIT)
+     * @param preRoundPot          total chips in pot from previous streets
+     *                             (0 for pre-flop; blinds are part of the round)
+     */
+    public BettingRound(List<Player> actionOrder, int bigBlind,
+                        Map<String, Integer> initialContributions, int initialBet,
+                        BettingStructure structure, int preRoundPot) {
         this.bigBlind            = bigBlind;
         this.actionOrder         = List.copyOf(actionOrder);
         this.currentBet          = initialBet;
         this.lastRaiseIncrement  = bigBlind;
+        this.structure           = structure;
+        this.preRoundPot         = preRoundPot;
         this.roundContributions  = new LinkedHashMap<>();
         this.actedAndMatched     = new LinkedHashSet<>();
 
@@ -130,6 +172,48 @@ public class BettingRound {
         }
 
         return Collections.unmodifiableSet(actions);
+    }
+
+    /**
+     * Returns the raise bounds (min and max total bet level) for the given player,
+     * or {@code null} if RAISE is not currently a valid action for them.
+     *
+     * <p>For {@link BettingStructure#POT_LIMIT} the maximum is capped at the
+     * pot-limit formula; for {@link BettingStructure#NO_LIMIT} the maximum is
+     * the player's all-in total.  Both are further capped at the player's chip count.
+     */
+    public RaiseBounds getRaiseBounds(Player player) {
+        Player current = getCurrentPlayer();
+        if (current == null || !current.getId().equals(player.getId())) {
+            return null;
+        }
+
+        int contribution  = roundContributions.getOrDefault(player.getId(), 0);
+        int minRaiseTotal = currentBet + lastRaiseIncrement;
+        int playerMaxAll  = contribution + player.getChips(); // all-in total
+
+        if (playerMaxAll < minRaiseTotal) {
+            // Player cannot make a full raise (only all-in sub-raise possible)
+            return null;
+        }
+
+        int maxRaiseTotal;
+        if (structure == BettingStructure.POT_LIMIT) {
+            int callAmount   = currentBet - contribution;
+            int totalPotNow  = preRoundPot
+                    + roundContributions.values().stream().mapToInt(Integer::intValue).sum();
+            int potAfterCall = totalPotNow + callAmount;
+            // Max total = call + (raise by pot after call)
+            int potLimitMax  = contribution + callAmount + potAfterCall;
+            maxRaiseTotal = Math.min(playerMaxAll, potLimitMax);
+        } else {
+            maxRaiseTotal = playerMaxAll;
+        }
+
+        // Ensure max >= min (can happen when pot-limit max < min due to small stack)
+        maxRaiseTotal = Math.max(minRaiseTotal, maxRaiseTotal);
+
+        return new RaiseBounds(minRaiseTotal, maxRaiseTotal);
     }
 
     /**
@@ -194,6 +278,19 @@ public class BettingRound {
                 if (amountToBet > player.getChips()) {
                     throw new IllegalStateException(
                             "Not enough chips to raise to " + raiseToTotal);
+                }
+                // Validate pot-limit maximum
+                if (structure == BettingStructure.POT_LIMIT) {
+                    int callAmount   = currentBet - contribution;
+                    int totalPotNow  = preRoundPot
+                            + roundContributions.values().stream().mapToInt(Integer::intValue).sum();
+                    int potAfterCall = totalPotNow + callAmount;
+                    int potLimitMax  = contribution + callAmount + potAfterCall;
+                    if (raiseToTotal > potLimitMax) {
+                        throw new IllegalStateException(
+                                "Raise of " + raiseToTotal + " exceeds pot-limit maximum of "
+                                        + potLimitMax);
+                    }
                 }
                 // Label depends on whether this is the first bet of the round
                 String raiseLabel = (currentBet == 0) ? "Bet " : "Raise ";

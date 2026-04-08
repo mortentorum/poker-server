@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ActionType, GameState, InboundMessage, OutboundMessage, ScoreEntry } from '../types/game';
+import type { ActionType, GameState, HandResultMessage, InboundMessage, OutboundMessage, ScoreEntry } from '../types/game';
 
 const RECONNECT_DELAY_MS = 3000;
 
@@ -11,7 +11,7 @@ interface UseWebSocketResult {
   hostPlayerId: string | null;
   connected: boolean;
   error: string | null;
-  lastHandResult: { winners: string[]; hands: Record<string, string>; pot: number } | null;
+  lastHandResult: HandResultMessage | null;
   sendAction: (action: ActionType, amount?: number) => void;
   startHand: () => void;
   sendRebuy: () => void;
@@ -32,11 +32,7 @@ export function useWebSocket(roomId: string): UseWebSocketResult {
   const [hostPlayerId, setHostPlayerId] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [lastHandResult, setLastHandResult] = useState<{
-    winners: string[];
-    hands: Record<string, string>;
-    pot: number;
-  } | null>(null);
+  const [lastHandResult, setLastHandResult] = useState<HandResultMessage | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -79,7 +75,14 @@ export function useWebSocket(roomId: string): UseWebSocketResult {
           setTimeout(() => setError(null), 4000);
           break;
         case 'HAND_RESULT':
-          setLastHandResult({ winners: msg.winners, hands: msg.hands, pot: msg.pot });
+          setLastHandResult({
+            winners: msg.winners,
+            hands: msg.hands,
+            pot: msg.pot,
+            highWinners: msg.highWinners ?? [],
+            lowWinners: msg.lowWinners ?? [],
+            noLowQualified: msg.noLowQualified ?? false,
+          });
           break;
         case 'PLAYER_JOINED':
           setConnectedPlayers(prev =>

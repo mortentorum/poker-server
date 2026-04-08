@@ -71,4 +71,20 @@ public final class TexasHoldemVariant implements GameVariant {
     public List<GameStage> bettingRounds() {
         return List.of(GameStage.PRE_FLOP, GameStage.FLOP, GameStage.TURN, GameStage.RIVER);
     }
+
+    @Override
+    public BettingStructure bettingStructure() {
+        return BettingStructure.NO_LIMIT;
+    }
+
+    @Override
+    public boolean isHiLo() {
+        return false;
+    }
+
+    /** Standard 10-player max for Texas Hold'em. */
+    @Override
+    public int maxPlayers() {
+        return 10;
+    }
 }
