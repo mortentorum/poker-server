@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import LoginPage from './components/LoginPage';
 import RegisterPage from './components/RegisterPage';
@@ -120,11 +120,12 @@ function GlobalScoreboard() {
   const [rows, setRows] = useState<ScoreboardRow[]>([]);
   const [loaded, setLoaded] = useState(false);
 
-  if (!loaded) {
-    void fetch('/api/scoreboard', { credentials: 'include' })
+  useEffect(() => {
+    fetch('/api/scoreboard', { credentials: 'include' })
       .then(r => r.ok ? r.json() : [])
-      .then((data: ScoreboardRow[]) => { setRows(data); setLoaded(true); });
-  }
+      .then((data: ScoreboardRow[]) => { setRows(data); setLoaded(true); })
+      .catch(() => setLoaded(true));
+  }, []);
 
   if (!loaded) return <div className="scoreboard-loading">Loading scoreboard…</div>;
 
