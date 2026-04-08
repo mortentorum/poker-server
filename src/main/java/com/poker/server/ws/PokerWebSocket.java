@@ -13,7 +13,6 @@ import io.quarkus.websockets.next.OnTextMessage;
 import io.quarkus.websockets.next.WebSocket;
 import io.quarkus.websockets.next.WebSocketConnection;
 import io.smallrye.common.annotation.Blocking;
-import io.smallrye.mutiny.Uni;
 import jakarta.inject.Inject;
 import java.util.List;
 import org.jboss.logging.Logger;
@@ -26,8 +25,9 @@ import org.jboss.logging.Logger;
  * {@code playerName} path parameter any more.  The connection is rejected at
  * the HTTP-upgrade stage if the player is not authenticated.
  *
- * <p>Key design note: {@code @OnOpen} returns a {@code Uni<Void>} so that
- * Quarkus sends the initial state <em>after</em> the connection is fully open.
+ * <p>All three lifecycle callbacks ({@code @OnOpen}, {@code @OnTextMessage},
+ * {@code @OnClose}) are {@code @Blocking} so they run on worker threads and can
+ * start JTA transactions for write-behind persistence.
  */
 @WebSocket(path = "/ws/game/{roomId}")
 @Authenticated
@@ -55,11 +55,14 @@ public class PokerWebSocket {
     // ── Lifecycle ─────────────────────────────────────────────────────────────
 
     /**
-     * Returns {@code Uni<Void>} so Quarkus delivers the initial state message
-     * only after the WebSocket handshake is fully complete.
+     * Runs on a worker thread (@Blocking) so that DB writes triggered by
+     * addPlayer() can start a JTA transaction.  Running on the IO thread would
+     * cause "Cannot start a JTA transaction from the IO thread" and starve the
+     * event loop for all concurrent connections.
      */
+    @Blocking
     @OnOpen
-    public Uni<Void> onOpen() {
+    public void onOpen() {
         String roomId       = connection.pathParam("roomId");
         String pid          = playerId();
         String name         = displayName();
@@ -72,25 +75,22 @@ public class PokerWebSocket {
         try {
             room = roomManager.getRoom(roomId);
         } catch (IllegalArgumentException e) {
-            return sendErrorUni("Room not found: " + roomId);
+            sendErrorSync("Room not found: " + roomId);
+            return;
         }
 
         try {
             room.addPlayer(pid, name, connectionId, identity.hasRole("ADMIN"));
         } catch (Exception e) {
             LOG.errorf("Error adding player %s: %s", pid, e.getMessage());
-            return sendErrorUni("Could not join room: " + e.getMessage());
+            sendErrorSync("Could not join room: " + e.getMessage());
+            return;
         }
 
-        // Chain all initial messages (existing-player roster + optional game state)
-        // into a single Uni so they are delivered after the handshake completes.
-        List<OutboundMessage> initial = room.getInitialMessagesFor(pid);
-        Uni<Void> chain = Uni.createFrom().voidItem();
-        for (OutboundMessage msg : initial) {
-            final OutboundMessage m = msg;
-            chain = chain.chain(() -> sendUni(m));
+        // Send initial messages (existing-player roster + optional game state)
+        for (OutboundMessage msg : room.getInitialMessagesFor(pid)) {
+            sendSync(msg);
         }
-        return chain;
     }
 
     @Blocking
@@ -179,26 +179,16 @@ public class PokerWebSocket {
 
     // ── Send helpers ──────────────────────────────────────────────────────────
 
-    private Uni<Void> sendUni(OutboundMessage message) {
+    private void sendSync(OutboundMessage message) {
         try {
             String json = objectMapper.writeValueAsString(message);
-            return connection.sendText(json);
+            connection.sendText(json).await().indefinitely();
         } catch (Exception e) {
-            LOG.warnf("Could not serialise message: %s", e.getMessage());
-            return Uni.createFrom().voidItem();
+            LOG.warnf("Could not send message: %s", e.getMessage());
         }
-    }
-
-    private Uni<Void> sendErrorUni(String message) {
-        return sendUni(new OutboundMessage.Error(message));
     }
 
     private void sendErrorSync(String message) {
-        try {
-            String json = objectMapper.writeValueAsString(new OutboundMessage.Error(message));
-            connection.sendText(json).await().indefinitely();
-        } catch (Exception e) {
-            LOG.warnf("Could not send error: %s", e.getMessage());
-        }
+        sendSync(new OutboundMessage.Error(message));
     }
 }
