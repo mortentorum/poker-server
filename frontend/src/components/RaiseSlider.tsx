@@ -5,12 +5,13 @@ interface Props {
   minRaise: number;
   maxRaise: number;
   pot: number;
+  potLimit?: boolean;   // when true, "Pot" = maxRaise (the pot-limit cap)
   actionLabel?: string; // "Bet" or "Raise"
   onConfirm: (amount: number) => void;
   onCancel: () => void;
 }
 
-export default function RaiseSlider({ minRaise, maxRaise, pot, actionLabel = 'Raise', onConfirm, onCancel }: Props) {
+export default function RaiseSlider({ minRaise, maxRaise, pot, potLimit = false, actionLabel = 'Raise', onConfirm, onCancel }: Props) {
   const [amount, setAmount] = useState(minRaise);
   // Separate string state so the input is freely editable without jumping
   const [inputStr, setInputStr] = useState(String(minRaise));
@@ -33,8 +34,10 @@ export default function RaiseSlider({ minRaise, maxRaise, pot, actionLabel = 'Ra
 
   const clamp = (v: number) => Math.max(minRaise, Math.min(maxRaise, v));
 
-  const halfPot = clamp(Math.floor(pot / 2));
-  const fullPot = clamp(pot);
+  // In pot-limit, maxRaise IS the pot-limit maximum, so "Pot" = maxRaise.
+  // In no-limit, "Pot" = the actual pot size and "All-in" = maxRaise.
+  const fullPot = potLimit ? maxRaise : clamp(pot);
+  const halfPot = potLimit ? clamp(Math.floor(maxRaise / 2)) : clamp(Math.floor(pot / 2));
 
   function applyPreset(v: number) {
     setAmount(v);

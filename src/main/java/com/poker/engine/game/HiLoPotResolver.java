@@ -27,6 +27,18 @@ public final class HiLoPotResolver {
     private HiLoPotResolver() {}
 
     /**
+     * Full resolution result: total chips won plus per-half breakdowns.
+     *
+     * @param totalWinnings total chips awarded per player
+     * @param highWinnings  chips won from the high half per player
+     * @param lowWinnings   chips won from the low half per player
+     */
+    public record HiLoResolution(
+            Map<String, Integer> totalWinnings,
+            Map<String, Integer> highWinnings,
+            Map<String, Integer> lowWinnings) {}
+
+    /**
      * Resolves a Hi-Lo pot, distributing winnings across all pots.
      *
      * @param pot       main and side pots computed from contributions
@@ -40,8 +52,22 @@ public final class HiLoPotResolver {
             Pot pot,
             Map<String, HandResult> highHands,
             Map<String, LowHandResult> lowHands) {
+        return resolveDetailed(pot, highHands, lowHands).totalWinnings();
+    }
 
-        Map<String, Integer> winnings = new LinkedHashMap<>();
+    /**
+     * Resolves a Hi-Lo pot and returns per-half chip awards in addition to
+     * the total.  Use this when the caller needs to distinguish which chips
+     * came from the high half vs. the low half (e.g. for display purposes).
+     */
+    public static HiLoResolution resolveDetailed(
+            Pot pot,
+            Map<String, HandResult> highHands,
+            Map<String, LowHandResult> lowHands) {
+
+        Map<String, Integer> total = new LinkedHashMap<>();
+        Map<String, Integer> high  = new LinkedHashMap<>();
+        Map<String, Integer> low   = new LinkedHashMap<>();
 
         for (PotShare potShare : pot.getPots()) {
             int amount = potShare.amount();
@@ -60,23 +86,27 @@ public final class HiLoPotResolver {
 
             if (eligibleLow.isEmpty()) {
                 // No qualifying low — entire pot to high winner(s)
-                distributeHigh(winnings, eligibleHigh, highHands, eligible, amount);
+                distributeHigh(total, high, eligibleHigh, highHands, eligible, amount);
             } else {
                 // Split: odd chip goes to high (high gets ceiling, low gets floor)
                 int highHalf = amount - (amount / 2); // ceiling
                 int lowHalf  = amount / 2;            // floor
 
-                distributeHigh(winnings, eligibleHigh, highHands, eligible, highHalf);
-                distributeLow(winnings, eligibleLow, lowHands, eligible, lowHalf);
+                distributeHigh(total, high, eligibleHigh, highHands, eligible, highHalf);
+                distributeLow(total, low, eligibleLow, lowHands, eligible, lowHalf);
             }
         }
 
-        return winnings;
+        return new HiLoResolution(
+                Collections.unmodifiableMap(total),
+                Collections.unmodifiableMap(high),
+                Collections.unmodifiableMap(low));
     }
 
     // ── Internal helpers ─────────────────────────────────────────────────────
 
-    private static void distributeHigh(Map<String, Integer> winnings,
+    private static void distributeHigh(Map<String, Integer> total,
+                                       Map<String, Integer> halfMap,
                                        List<String> eligible,
                                        Map<String, HandResult> hands,
                                        Set<String> positionOrder,
@@ -90,10 +120,11 @@ public final class HiLoPotResolver {
                 .filter(id -> hands.get(id).compareTo(best) == 0)
                 .toList();
 
-        distribute(winnings, winners, positionOrder, amount);
+        distribute(total, halfMap, winners, positionOrder, amount);
     }
 
-    private static void distributeLow(Map<String, Integer> winnings,
+    private static void distributeLow(Map<String, Integer> total,
+                                      Map<String, Integer> halfMap,
                                       List<String> eligible,
                                       Map<String, LowHandResult> lowHands,
                                       Set<String> positionOrder,
@@ -108,14 +139,16 @@ public final class HiLoPotResolver {
                 .filter(id -> lowHands.get(id).compareTo(best) == 0)
                 .toList();
 
-        distribute(winnings, winners, positionOrder, amount);
+        distribute(total, halfMap, winners, positionOrder, amount);
     }
 
     /**
      * Splits {@code amount} equally among {@code winners}; the odd chip (if
      * any) goes to the first winner in {@code positionOrder}.
+     * Writes to both the running {@code total} map and the per-half {@code halfMap}.
      */
-    private static void distribute(Map<String, Integer> winnings,
+    private static void distribute(Map<String, Integer> total,
+                                   Map<String, Integer> halfMap,
                                    List<String> winners,
                                    Set<String> positionOrder,
                                    int amount) {
@@ -123,7 +156,8 @@ public final class HiLoPotResolver {
         int remainder = amount % winners.size();
 
         for (String w : winners) {
-            winnings.merge(w, share, Integer::sum);
+            total.merge(w, share, Integer::sum);
+            halfMap.merge(w, share, Integer::sum);
         }
 
         if (remainder > 0) {
@@ -132,7 +166,8 @@ public final class HiLoPotResolver {
                     .filter(winners::contains)
                     .findFirst()
                     .orElse(winners.get(0));
-            winnings.merge(firstWinner, remainder, Integer::sum);
+            total.merge(firstWinner, remainder, Integer::sum);
+            halfMap.merge(firstWinner, remainder, Integer::sum);
         }
     }
 }

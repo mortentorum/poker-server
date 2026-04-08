@@ -41,13 +41,17 @@ public class GameSession {
      * Details of the most recently resolved hand, available for display in
      * the hand-result message.
      *
-     * @param highHands  playerID → best high hand for non-folded players
-     * @param lowHands   playerID → best low hand (only players with qualifying lows)
-     * @param isHiLo     {@code true} when the variant is Hi-Lo
+     * @param highHands     playerID → best high hand for non-folded players
+     * @param lowHands      playerID → best low hand (only players with qualifying lows)
+     * @param highWinnings  playerID → chips won from the high half (hi-lo only)
+     * @param lowWinnings   playerID → chips won from the low half (hi-lo only)
+     * @param isHiLo        {@code true} when the variant is Hi-Lo
      */
     public record HandResolution(
             Map<String, HandResult> highHands,
             Map<String, LowHandResult> lowHands,
+            Map<String, Integer> highWinnings,
+            Map<String, Integer> lowWinnings,
             boolean isHiLo) {}
 
     // ── Constructors ─────────────────────────────────────────────────────────
@@ -338,7 +342,7 @@ public class GameSession {
         if (notFolded.size() == 1) {
             // Uncontested — sole survivor takes the pot
             winnings = Map.of(notFolded.get(0).getId(), pot.getTotalAmount());
-            lastHandResolution = new HandResolution(Map.of(), Map.of(), variant.isHiLo());
+            lastHandResolution = new HandResolution(Map.of(), Map.of(), Map.of(), Map.of(), variant.isHiLo());
         } else if (variant.isHiLo()) {
             // Hi-Lo: split pot between best high and best qualifying low
             Map<String, HandResult> highHands = new LinkedHashMap<>();
@@ -351,8 +355,13 @@ public class GameSession {
                         .ifPresent(low -> lowHands.put(p.getId(), low));
             }
 
-            winnings = HiLoPotResolver.resolve(pot, highHands, lowHands);
-            lastHandResolution = new HandResolution(highHands, lowHands, true);
+            HiLoPotResolver.HiLoResolution result =
+                    HiLoPotResolver.resolveDetailed(pot, highHands, lowHands);
+            winnings = result.totalWinnings();
+            lastHandResolution = new HandResolution(
+                    highHands, lowHands,
+                    result.highWinnings(), result.lowWinnings(),
+                    true);
         } else {
             // High-only: standard resolution
             Map<String, HandResult> hands = new LinkedHashMap<>();
@@ -361,7 +370,7 @@ public class GameSession {
                         variant.evaluateHand(p.getHoleCards(), communityCards));
             }
             winnings = pot.resolve(hands);
-            lastHandResolution = new HandResolution(hands, Map.of(), false);
+            lastHandResolution = new HandResolution(hands, Map.of(), Map.of(), Map.of(), false);
         }
 
         for (Map.Entry<String, Integer> entry : winnings.entrySet()) {

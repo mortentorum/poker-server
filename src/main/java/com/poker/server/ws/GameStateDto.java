@@ -37,9 +37,11 @@ public record GameStateDto(
         Map<String, String> lastActions,
         long actionDeadlineMs,
         String myCurrentHighHand,
-        String myCurrentLowHand
+        String myCurrentLowHand,
+        boolean potLimit
 ) {
-    public static GameStateDto from(GameStateView view, int dealerSeatIndex, long actionDeadlineMs) {
+    public static GameStateDto from(GameStateView view, int dealerSeatIndex,
+                                    long actionDeadlineMs, boolean potLimit) {
         List<PlayerView> pvs = view.players();
         List<PlayerViewDto> playerDtos = new java.util.ArrayList<>(pvs.size());
         for (int i = 0; i < pvs.size(); i++) {
@@ -85,7 +87,8 @@ public record GameStateDto(
                 view.lastActions(),
                 actionDeadlineMs,
                 view.myCurrentHighHand(),
-                view.myCurrentLowHand()
+                view.myCurrentLowHand(),
+                potLimit
         );
     }
 

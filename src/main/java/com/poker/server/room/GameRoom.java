@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.poker.engine.eval.HandResult;
 import com.poker.engine.eval.LowHandResult;
 import com.poker.engine.game.*;
+import com.poker.engine.game.BettingStructure;
 import com.poker.server.service.GamePersistenceService;
 import com.poker.server.service.RoomStateService;
 import com.poker.server.ws.GameStateDto;
@@ -412,8 +413,9 @@ public class GameRoom {
             String connId = entry.getValue();
             if (sessionIds.contains(pid)) {
                 GameStateView view = session.getStateView(pid);
+                boolean isPotLimit = variant.bettingStructure() == BettingStructure.POT_LIMIT;
                 sendTo(connId, new OutboundMessage.GameState(
-                        GameStateDto.from(view, session.getDealerPosition(), actionDeadlineMs)));
+                        GameStateDto.from(view, session.getDealerPosition(), actionDeadlineMs, isPotLimit)));
             }
         }
     }
@@ -432,9 +434,10 @@ public class GameRoom {
             boolean inSession = session.getPlayers().stream()
                     .anyMatch(p -> p.getId().equals(playerId));
             if (inSession) {
+                boolean isPotLimit = variant.bettingStructure() == BettingStructure.POT_LIMIT;
                 msgs.add(new OutboundMessage.GameState(
                         GameStateDto.from(session.getStateView(playerId),
-                                session.getDealerPosition(), actionDeadlineMs)));
+                                session.getDealerPosition(), actionDeadlineMs, isPotLimit)));
             }
         }
         return msgs;
@@ -699,27 +702,28 @@ public class GameRoom {
         boolean noLowQualified = false;
 
         if (resolution != null && resolution.isHiLo() && notFolded.size() > 1) {
-            Map<String, HandResult>    highHands = resolution.highHands();
-            Map<String, LowHandResult> lowHands  = resolution.lowHands();
+            Map<String, HandResult>    highHands   = resolution.highHands();
+            Map<String, LowHandResult> lowHands    = resolution.lowHands();
+            Map<String, Integer>       highWins    = resolution.highWinnings();
+            Map<String, Integer>       lowWins     = resolution.lowWinnings();
 
-            // High winners = players in chipDeltas who have a high hand result
+            // High winners: only players who actually received chips from the high half
             for (Player p : notFolded) {
-                if (!chipDeltas.containsKey(p.getId())) continue;
-                if (highHands.containsKey(p.getId())) {
+                Integer won = highWins.get(p.getId());
+                if (won != null && won > 0 && highHands.containsKey(p.getId())) {
                     String desc = highHands.get(p.getId()).rank().name();
-                    highWinners.add(new OutboundMessage.WinnerInfo(
-                            p.getName(), desc, chipDeltas.get(p.getId())));
+                    highWinners.add(new OutboundMessage.WinnerInfo(p.getName(), desc, won));
                 }
             }
-            // Low winners
+            // Low winners: only players who actually received chips from the low half
             if (lowHands.isEmpty()) {
                 noLowQualified = true;
             } else {
                 for (Player p : notFolded) {
-                    if (lowHands.containsKey(p.getId()) && chipDeltas.containsKey(p.getId())) {
+                    Integer won = lowWins.get(p.getId());
+                    if (won != null && won > 0 && lowHands.containsKey(p.getId())) {
                         String desc = lowHands.get(p.getId()).description();
-                        lowWinners.add(new OutboundMessage.WinnerInfo(
-                                p.getName(), desc, chipDeltas.get(p.getId())));
+                        lowWinners.add(new OutboundMessage.WinnerInfo(p.getName(), desc, won));
                     }
                 }
             }

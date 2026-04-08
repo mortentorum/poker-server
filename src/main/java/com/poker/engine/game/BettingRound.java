@@ -168,7 +168,22 @@ public class BettingRound {
         }
 
         if (player.getChips() > 0) {
-            actions.add(PlayerAction.ALL_IN);
+            if (structure == BettingStructure.POT_LIMIT) {
+                // In pot-limit, ALL_IN is only shown when going all-in wouldn't exceed the
+                // pot-limit cap (i.e. the player's stack is ≤ their share of the pot-limit max).
+                // If they have more chips, they must use RAISE capped at the pot-limit max.
+                int callAmount   = currentBet - contribution;
+                int totalPotNow  = preRoundPot
+                        + roundContributions.values().stream().mapToInt(Integer::intValue).sum();
+                int potAfterCall = totalPotNow + callAmount;
+                int potLimitMax  = contribution + callAmount + potAfterCall;
+                int allInTotal   = contribution + player.getChips();
+                if (allInTotal <= potLimitMax) {
+                    actions.add(PlayerAction.ALL_IN);
+                }
+            } else {
+                actions.add(PlayerAction.ALL_IN);
+            }
         }
 
         return Collections.unmodifiableSet(actions);

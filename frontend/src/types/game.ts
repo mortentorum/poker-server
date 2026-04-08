@@ -38,6 +38,7 @@ export interface GameState {
   actionDeadlineMs: number; // epoch ms when current turn expires; 0 = no timer
   myCurrentHighHand?: string; // e.g. "TWO_PAIR"; null/absent when not yet evaluatable
   myCurrentLowHand?: string;  // Hi-Lo games only; null/absent when no qualifying low
+  potLimit?: boolean;         // true when the variant uses pot-limit betting
 }
 
 export interface ScoreEntry {

@@ -98,6 +98,7 @@ export default function ActionPanel({ gameState, myId, onAction }: Props) {
           minRaise={minRaise}
           maxRaise={maxRaise}
           pot={gameState.pot}
+          potLimit={gameState.potLimit ?? false}
           actionLabel={raiseLabel}
           onConfirm={amount => { setShowRaise(false); onAction('RAISE', amount); }}
           onCancel={() => setShowRaise(false)}

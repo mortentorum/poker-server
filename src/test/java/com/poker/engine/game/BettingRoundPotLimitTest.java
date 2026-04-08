@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.*;
 
@@ -168,6 +169,96 @@ class BettingRoundPotLimitTest {
 
         // Bob is not the current player
         assertThat(round.getRaiseBounds(bob)).isNull();
+    }
+
+    // ── ALL_IN visibility in pot-limit ───────────────────────────────────────
+
+    @Test
+    void potLimit_allInHidden_whenChipsExceedPotLimitCap() {
+        // Pot = 100, no existing bet. potLimitMax = 0+0+100 = 100.
+        // Alice has 200 chips → allInTotal = 200 > potLimitMax (100) → ALL_IN hidden.
+        // She must use RAISE capped at 100 instead.
+        Player alice = player("alice", 200);
+        Player bob   = player("bob",   200);
+        BettingRound round = new BettingRound(
+                List.of(alice, bob), BIG_BLIND,
+                BettingStructure.POT_LIMIT, 100);
+
+        assertThat(round.getValidActions(alice)).doesNotContain(PlayerAction.ALL_IN);
+        assertThat(round.getValidActions(alice)).contains(PlayerAction.raise(BIG_BLIND)); // RAISE still available
+    }
+
+    @Test
+    void potLimit_allInShown_whenChipsWithinPotLimitCap() {
+        // Pot = 100, no existing bet. potLimitMax = 100.
+        // Alice has 80 chips → allInTotal = 80 ≤ 100 → ALL_IN is shown.
+        Player alice = player("alice", 80);
+        Player bob   = player("bob",  200);
+        BettingRound round = new BettingRound(
+                List.of(alice, bob), BIG_BLIND,
+                BettingStructure.POT_LIMIT, 100);
+
+        assertThat(round.getValidActions(alice)).contains(PlayerAction.ALL_IN);
+    }
+
+    @Test
+    void potLimit_allInShown_whenPlayerCannotAffordFullCall() {
+        // Bob bets 50 into pot of 100. Alice only has 30 chips — she can't call, must fold or go all-in.
+        // allInTotal (0+30=30) < currentBet (50) → potLimitMax is large; allIn ≤ potLimitMax → shown.
+        Player alice = player("alice", 30);
+        Player bob   = player("bob",  200);
+        BettingRound round = new BettingRound(
+                List.of(bob, alice), BIG_BLIND,
+                BettingStructure.POT_LIMIT, 100);
+        round.act(bob, PlayerAction.raise(50));
+
+        Set<PlayerAction> actions = round.getValidActions(alice);
+        assertThat(actions).contains(PlayerAction.ALL_IN);
+        assertThat(actions).doesNotContain(PlayerAction.CALL); // can't afford full call
+    }
+
+    @Test
+    void noLimit_allInAlwaysVisible() {
+        // In no-limit, ALL_IN is always shown regardless of stack size vs. pot
+        Player alice = player("alice", 1000);
+        Player bob   = player("bob",    500);
+        BettingRound round = new BettingRound(
+                List.of(alice, bob), BIG_BLIND,
+                BettingStructure.NO_LIMIT, 50);
+
+        assertThat(round.getValidActions(alice)).contains(PlayerAction.ALL_IN);
+    }
+
+    // ── maxRaiseTo as pot-limit cap (used for "Pot" button in the UI) ─────────
+
+    @Test
+    void maxRaiseTo_equalsPotLimitMax_postFlop() {
+        // After call with no bets: potLimitMax = pot = 100.
+        // The frontend uses maxRaiseTo as the "Pot" button value in pot-limit games.
+        Player alice = player("alice", 300);
+        Player bob   = player("bob",   300);
+        BettingRound round = new BettingRound(
+                List.of(alice, bob), BIG_BLIND,
+                BettingStructure.POT_LIMIT, 100);
+
+        RaiseBounds bounds = round.getRaiseBounds(alice);
+        assertThat(bounds).isNotNull();
+        assertThat(bounds.maxRaiseTo()).isEqualTo(100); // Pot button should show 100
+    }
+
+    @Test
+    void maxRaiseTo_equalsPotLimitMax_afterBet() {
+        // Bob bets 50 into pot 100. Alice raising: potLimitMax = 0+50+(150+50) = 250.
+        Player alice = player("alice", 300);
+        Player bob   = player("bob",   300);
+        BettingRound round = new BettingRound(
+                List.of(bob, alice), BIG_BLIND,
+                BettingStructure.POT_LIMIT, 100);
+        round.act(bob, PlayerAction.raise(50));
+
+        RaiseBounds bounds = round.getRaiseBounds(alice);
+        assertThat(bounds).isNotNull();
+        assertThat(bounds.maxRaiseTo()).isEqualTo(250); // Pot button should show 250
     }
 
     @Test
