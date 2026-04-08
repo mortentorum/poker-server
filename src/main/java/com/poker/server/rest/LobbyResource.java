@@ -6,6 +6,7 @@ import com.poker.server.room.GameRoom;
 import com.poker.server.room.RoomManager;
 import io.quarkus.security.Authenticated;
 import io.quarkus.security.identity.SecurityIdentity;
+import io.smallrye.common.annotation.Blocking;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
@@ -27,6 +28,7 @@ import java.util.List;
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
 @Authenticated
+@Blocking  // synchronized GameRoom methods must not run on the Vert.x event loop
 public class LobbyResource {
 
     @Inject RoomManager     roomManager;

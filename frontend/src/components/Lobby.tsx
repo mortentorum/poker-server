@@ -26,9 +26,15 @@ export default function Lobby({ onJoin }: Props) {
   const [showAdvanced, setShowAdvanced] = useState(false);
 
   useEffect(() => {
-    void fetchRooms();
-    const id = setInterval(() => void fetchRooms(), 3000);
-    return () => clearInterval(id);
+    let cancelled = false;
+
+    async function poll() {
+      await fetchRooms();
+      if (!cancelled) setTimeout(poll, 3000);
+    }
+
+    void poll();
+    return () => { cancelled = true; };
   }, []);
 
   async function fetchRooms() {
