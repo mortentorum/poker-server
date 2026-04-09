@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import './AdminPanel.css';
 
 interface InviteCode {
@@ -20,12 +20,17 @@ interface PlayerSummary {
 }
 
 export default function AdminPanel() {
-  const [codes,     setCodes]     = useState<InviteCode[]>([]);
-  const [players,   setPlayers]   = useState<PlayerSummary[]>([]);
-  const [genCount,  setGenCount]  = useState(1);
-  const [busy,      setBusy]      = useState(false);
-  const [error,     setError]     = useState<string | null>(null);
-  const [copied,    setCopied]    = useState<string | null>(null);
+  const [codes,        setCodes]        = useState<InviteCode[]>([]);
+  const [players,      setPlayers]      = useState<PlayerSummary[]>([]);
+  const [genCount,     setGenCount]     = useState(1);
+  const [busy,         setBusy]         = useState(false);
+  const [error,        setError]        = useState<string | null>(null);
+  const [copied,       setCopied]       = useState<string | null>(null);
+  const [resetTarget,  setResetTarget]  = useState<string | null>(null); // player id with open reset form
+  const [resetPw,      setResetPw]      = useState('');
+  const [resetBusy,    setResetBusy]    = useState(false);
+  const [resetError,   setResetError]   = useState<string | null>(null);
+  const [resetDone,    setResetDone]    = useState<string | null>(null); // player id that was just reset
 
   useEffect(() => {
     void fetchCodes();
@@ -62,6 +67,45 @@ export default function AdminPanel() {
       setError(String(e));
     } finally {
       setBusy(false);
+    }
+  }
+
+  function openReset(playerId: string) {
+    setResetTarget(playerId);
+    setResetPw('');
+    setResetError(null);
+    setResetDone(null);
+  }
+
+  function cancelReset() {
+    setResetTarget(null);
+    setResetPw('');
+    setResetError(null);
+  }
+
+  async function submitReset(e: FormEvent, playerId: string) {
+    e.preventDefault();
+    setResetBusy(true);
+    setResetError(null);
+    try {
+      const res = await fetch(`/api/admin/players/${playerId}/reset-password`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ newPassword: resetPw }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({})) as { error?: string };
+        setResetError(body.error ?? 'Failed to reset password');
+        return;
+      }
+      setResetTarget(null);
+      setResetDone(playerId);
+      setTimeout(() => setResetDone(null), 3000);
+    } catch {
+      setResetError('Network error');
+    } finally {
+      setResetBusy(false);
     }
   }
 
@@ -167,22 +211,62 @@ export default function AdminPanel() {
               <th>Display name</th>
               <th>Role</th>
               <th>Last login</th>
+              <th></th>
             </tr>
           </thead>
           <tbody>
             {players.map(p => (
-              <tr key={p.id}>
-                <td>{p.username}</td>
-                <td>{p.displayName}</td>
-                <td>
-                  <span className={`admin-role ${p.role === 'ADMIN' ? 'admin-role--admin' : ''}`}>
-                    {p.role}
-                  </span>
-                </td>
-                <td className="admin-table__muted">
-                  {p.lastLoginAt ? new Date(p.lastLoginAt).toLocaleString() : '—'}
-                </td>
-              </tr>
+              <>
+                <tr key={p.id}>
+                  <td>{p.username}</td>
+                  <td>{p.displayName}</td>
+                  <td>
+                    <span className={`admin-role ${p.role === 'ADMIN' ? 'admin-role--admin' : ''}`}>
+                      {p.role}
+                    </span>
+                  </td>
+                  <td className="admin-table__muted">
+                    {p.lastLoginAt ? new Date(p.lastLoginAt).toLocaleString() : '—'}
+                  </td>
+                  <td>
+                    {resetDone === p.id ? (
+                      <span className="admin-reset-ok">Password reset</span>
+                    ) : (
+                      <button
+                        className="admin-btn admin-btn--sm"
+                        onClick={() => resetTarget === p.id ? cancelReset() : openReset(p.id)}
+                      >
+                        {resetTarget === p.id ? 'Cancel' : 'Reset PW'}
+                      </button>
+                    )}
+                  </td>
+                </tr>
+                {resetTarget === p.id && (
+                  <tr key={`${p.id}-reset`} className="admin-reset-row">
+                    <td colSpan={5}>
+                      <form className="admin-reset-form" onSubmit={e => void submitReset(e, p.id)}>
+                        <input
+                          className="admin-reset-input"
+                          type="password"
+                          placeholder="New password (min 6 chars)"
+                          value={resetPw}
+                          onChange={e => setResetPw(e.target.value)}
+                          autoFocus
+                          disabled={resetBusy}
+                        />
+                        <button
+                          className="admin-btn admin-btn--sm"
+                          type="submit"
+                          disabled={resetBusy || resetPw.length < 6}
+                        >
+                          {resetBusy ? 'Saving…' : 'Set password'}
+                        </button>
+                        {resetError && <span className="admin-reset-error">{resetError}</span>}
+                      </form>
+                    </td>
+                  </tr>
+                )}
+              </>
             ))}
           </tbody>
         </table>

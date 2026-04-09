@@ -64,6 +64,8 @@ public class AuthResource {
 
     public record GuestRequest(String displayName) {}
 
+    public record ChangePasswordRequest(String currentPassword, String newPassword) {}
+
     public record PlayerInfo(String id,
                               String username,
                               String displayName,
@@ -151,6 +153,35 @@ public class AuthResource {
 
         LOG.infof("Registered new player: %s", account.username);
         return Response.status(Response.Status.CREATED).entity(toPlayerInfo(account)).build();
+    }
+
+    @POST
+    @Path("/change-password")
+    @Authenticated
+    @Transactional
+    public Response changePassword(ChangePasswordRequest req,
+                                   @Context io.quarkus.security.identity.SecurityIdentity identity) {
+        if (req == null || req.currentPassword() == null || req.newPassword() == null) {
+            return badRequest("currentPassword and newPassword are required");
+        }
+        if (req.newPassword().length() < 6) {
+            return badRequest("New password must be at least 6 characters");
+        }
+
+        String username = identity.getPrincipal().getName();
+        PlayerAccount account = playerRepo.findByUsername(username).orElse(null);
+        if (account == null) {
+            return Response.status(Response.Status.UNAUTHORIZED)
+                    .entity(new ErrorBody("Account not found")).build();
+        }
+        if (!BCrypt.checkpw(req.currentPassword(), account.passwordHash)) {
+            return Response.status(Response.Status.UNAUTHORIZED)
+                    .entity(new ErrorBody("Current password is incorrect")).build();
+        }
+
+        account.passwordHash = BCrypt.hashpw(req.newPassword(), BCrypt.gensalt());
+        LOG.infof("Password changed for %s", username);
+        return Response.noContent().build();
     }
 
     @POST

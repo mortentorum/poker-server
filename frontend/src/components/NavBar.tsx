@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
+import ChangePasswordModal from './ChangePasswordModal';
 import './NavBar.css';
 
 type ActivePage = 'lobby' | 'scoreboard' | 'admin';
@@ -10,6 +12,7 @@ interface Props {
 
 export default function NavBar({ activePage, onNavigate }: Props) {
   const { player, logout } = useAuth();
+  const [showChangePw, setShowChangePw] = useState(false);
 
   if (!player) return null;
 
@@ -48,10 +51,17 @@ export default function NavBar({ activePage, onNavigate }: Props) {
         {player.role === 'ADMIN' && (
           <span className="navbar__role-badge">admin</span>
         )}
+        {player.role !== 'GUEST' && (
+          <button className="navbar__change-pw" onClick={() => setShowChangePw(true)}>
+            Change password
+          </button>
+        )}
         <button className="navbar__logout" onClick={logout}>
           {player.role === 'GUEST' ? 'Leave' : 'Logout'}
         </button>
       </div>
+
+      {showChangePw && <ChangePasswordModal onClose={() => setShowChangePw(false)} />}
     </nav>
   );
 }

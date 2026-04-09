@@ -4,6 +4,7 @@ import com.poker.server.model.InviteCode;
 import com.poker.server.model.PlayerAccount;
 import com.poker.server.repo.InviteCodeRepository;
 import com.poker.server.repo.PlayerAccountRepository;
+import org.mindrot.jbcrypt.BCrypt;
 import io.quarkus.security.identity.SecurityIdentity;
 import io.smallrye.common.annotation.Blocking;
 import jakarta.annotation.security.RolesAllowed;
@@ -64,6 +65,8 @@ public class AdminResource {
                                  String role,
                                  Instant createdAt,
                                  Instant lastLoginAt) {}
+
+    public record ResetPasswordRequest(String newPassword) {}
 
     // ── Endpoints ─────────────────────────────────────────────────────────────
 
@@ -134,6 +137,30 @@ public class AdminResource {
                         p.id, p.username, p.displayName, p.role,
                         p.createdAt, p.lastLoginAt))
                 .toList();
+    }
+
+    @POST
+    @Path("/players/{id}/reset-password")
+    @Transactional
+    public Response resetPassword(@PathParam("id") String playerId,
+                                  ResetPasswordRequest req) {
+        if (req == null || req.newPassword() == null || req.newPassword().isBlank()) {
+            return Response.status(Response.Status.BAD_REQUEST)
+                    .entity("{\"error\":\"newPassword is required\"}").build();
+        }
+        if (req.newPassword().length() < 6) {
+            return Response.status(Response.Status.BAD_REQUEST)
+                    .entity("{\"error\":\"Password must be at least 6 characters\"}").build();
+        }
+
+        PlayerAccount account = playerRepo.findById(playerId);
+        if (account == null) {
+            return Response.status(Response.Status.NOT_FOUND)
+                    .entity("{\"error\":\"Player not found\"}").build();
+        }
+
+        account.passwordHash = BCrypt.hashpw(req.newPassword(), BCrypt.gensalt());
+        return Response.noContent().build();
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────

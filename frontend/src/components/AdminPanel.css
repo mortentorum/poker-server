@@ -64,6 +64,11 @@
   transition: background 0.12s;
 }
 
+.admin-btn--sm {
+  padding: 0.25rem 0.6rem;
+  font-size: 0.78rem;
+}
+
 .admin-btn:hover:not(:disabled) { background: #3a9d63; }
 .admin-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
@@ -197,4 +202,45 @@
   background: rgba(184, 134, 11, 0.15);
   border-color: #b8860b;
   color: #e8c050;
+}
+
+/* ── Password reset row ──────────────────────────────────────────────────── */
+
+.admin-reset-row td {
+  padding: 0.5rem 0.75rem 0.75rem;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.admin-reset-form {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.admin-reset-input {
+  background: #152a1e;
+  border: 1px solid #2d5a3d;
+  border-radius: 6px;
+  padding: 0.35rem 0.6rem;
+  color: #e8e8e8;
+  font-size: 0.85rem;
+  outline: none;
+  width: 220px;
+  transition: border-color 0.15s;
+}
+
+.admin-reset-input:focus {
+  border-color: #4caf7a;
+}
+
+.admin-reset-error {
+  color: #e88a8a;
+  font-size: 0.78rem;
+}
+
+.admin-reset-ok {
+  color: #6dd4a0;
+  font-size: 0.78rem;
+  font-style: italic;
 }

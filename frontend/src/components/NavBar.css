@@ -89,3 +89,18 @@
   font-size: 0.8rem;
   font-weight: 400;
 }
+
+.navbar__change-pw {
+  background: none;
+  border: none;
+  color: #6d8a60;
+  font-size: 0.78rem;
+  cursor: pointer;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.navbar__change-pw:hover {
+  color: #aac895;
+}
