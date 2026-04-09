@@ -20,6 +20,7 @@ import java.util.Map;
  * <tr><td>OMAHA_HILO</td><td>Omaha Hi-Lo</td><td>4</td><td>Pot-limit</td><td>Yes</td><td>10</td></tr>
  * <tr><td>OMAHA_5_HILO</td><td>Omaha 5 Hi-Lo</td><td>5</td><td>Pot-limit</td><td>Yes</td><td>8</td></tr>
  * <tr><td>OMAHA_6_HILO</td><td>Omaha 6 Hi-Lo</td><td>6</td><td>Pot-limit</td><td>Yes</td><td>7</td></tr>
+ * <tr><td>STAR</td><td>Star</td><td>4</td><td>Pot-limit</td><td>No</td><td>10</td></tr>
  * </table>
  */
 public final class VariantRegistry {
@@ -36,6 +37,7 @@ public final class VariantRegistry {
         m.put("OMAHA_HILO",    new OmahaVariant(4, true));
         m.put("OMAHA_5_HILO",  new OmahaVariant(5, true));
         m.put("OMAHA_6_HILO",  new OmahaVariant(6, true));
+        m.put("STAR",          new StarVariant(4));
         VARIANTS = Map.copyOf(m);
     }
 

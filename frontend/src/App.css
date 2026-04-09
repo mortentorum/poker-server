@@ -243,6 +243,24 @@
   letter-spacing: 0.03em;
 }
 
+.settings-panel__item--scale {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.settings-panel__scale-slider {
+  width: 120px;
+  accent-color: #f5d060;
+  cursor: pointer;
+}
+
+.settings-panel__scale-value {
+  color: #f5d060;
+  font-size: 0.82rem;
+  min-width: 3em;
+  text-align: right;
+}
+
 /* ── Error toast ─────────────────────────────────────────────────────────── */
 
 .error-toast {

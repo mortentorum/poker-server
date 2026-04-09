@@ -264,6 +264,21 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
             />
             Show my current best hand
           </label>
+          <label className="settings-panel__item settings-panel__item--scale">
+            Card size
+            <input
+              type="range"
+              min="0.6"
+              max="1.6"
+              step="0.1"
+              value={settings.cardScale ?? 1.0}
+              onChange={e => updateSettings({ cardScale: parseFloat(e.target.value) })}
+              className="settings-panel__scale-slider"
+            />
+            <span className="settings-panel__scale-value">
+              {Math.round((settings.cardScale ?? 1.0) * 100)}%
+            </span>
+          </label>
         </div>
       )}
 

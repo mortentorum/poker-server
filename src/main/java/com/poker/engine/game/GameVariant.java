@@ -64,4 +64,16 @@ public interface GameVariant {
                                                      List<Card> communityCards) {
         return Optional.empty();
     }
+
+    /**
+     * Returns a 2-D community card grid for variants that use a grid layout
+     * (e.g. Star), or {@code null} for variants with a linear community layout
+     * (Texas Hold'em, Omaha).
+     *
+     * <p>Each inner list represents one row; {@code null} elements indicate
+     * positions that have not yet been dealt.
+     */
+    default List<List<Card>> communityGrid(List<Card> communityCards) {
+        return null;
+    }
 }

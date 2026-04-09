@@ -5,6 +5,7 @@ interface Props {
   card?: Card;
   faceDown?: boolean;
   fourColor?: boolean;
+  scale?: number; // default 1.0 — scales width, height, font-size proportionally
 }
 
 export const SUIT_SYMBOL: Record<string, string> = {
@@ -30,18 +31,26 @@ const FOUR_COLOR: Record<string, string> = {
   CLUBS: 'card--green', DIAMONDS: 'card--blue', HEARTS: 'card--red', SPADES: 'card--black',
 };
 
-export default function CardDisplay({ card, faceDown = false, fourColor = false }: Props) {
+export default function CardDisplay({ card, faceDown = false, fourColor = false, scale }: Props) {
+  const s = scale ?? 1.0;
+  const sizeStyle = s !== 1.0 ? {
+    width:        `${Math.round(52 * s)}px`,
+    height:       `${Math.round(74 * s)}px`,
+    fontSize:     `${s}em`,
+    borderRadius: `${Math.round(6 * s)}px`,
+  } : undefined;
+
   if (faceDown || !card) {
-    return <div className="card card--back" />;
+    return <div className="card card--back" style={sizeStyle} />;
   }
 
-  const rank  = RANK_LABEL[card.rank] ?? card.rank;
-  const suit  = SUIT_SYMBOL[card.suit] ?? card.suit;
+  const rank     = RANK_LABEL[card.rank] ?? card.rank;
+  const suit     = SUIT_SYMBOL[card.suit] ?? card.suit;
   const colorMap = fourColor ? FOUR_COLOR : STANDARD_COLOR;
   const colorCls = colorMap[card.suit] ?? 'card--black';
 
   return (
-    <div className={`card card--face ${colorCls}`}>
+    <div className={`card card--face ${colorCls}`} style={sizeStyle}>
       <span className="card__rank">{rank}</span>
       <span className="card__suit">{suit}</span>
     </div>

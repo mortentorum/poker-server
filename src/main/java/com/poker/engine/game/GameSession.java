@@ -249,6 +249,8 @@ public class GameSession {
             }
         }
 
+        List<List<Card>> starBoard = variant.communityGrid(communityCards);
+
         return new GameStateView(
                 playerId,
                 requestingPlayer.getHoleCards(),
@@ -264,7 +266,8 @@ public class GameSession {
                 lastActions,
                 raiseBounds,
                 myCurrentHighHand,
-                myCurrentLowHand);
+                myCurrentLowHand,
+                starBoard);
     }
 
     // ── Accessors ────────────────────────────────────────────────────────────

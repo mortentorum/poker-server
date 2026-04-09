@@ -38,7 +38,8 @@ public record GameStateDto(
         long actionDeadlineMs,
         String myCurrentHighHand,
         String myCurrentLowHand,
-        boolean potLimit
+        boolean potLimit,
+        List<List<Card>> starBoard
 ) {
     public static GameStateDto from(GameStateView view, int dealerSeatIndex,
                                     long actionDeadlineMs, boolean potLimit) {
@@ -88,7 +89,8 @@ public record GameStateDto(
                 actionDeadlineMs,
                 view.myCurrentHighHand(),
                 view.myCurrentLowHand(),
-                potLimit
+                potLimit,
+                view.starBoard()
         );
     }
 

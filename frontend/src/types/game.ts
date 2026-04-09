@@ -39,6 +39,7 @@ export interface GameState {
   myCurrentHighHand?: string; // e.g. "TWO_PAIR"; null/absent when not yet evaluatable
   myCurrentLowHand?: string;  // Hi-Lo games only; null/absent when no qualifying low
   potLimit?: boolean;         // true when the variant uses pot-limit betting
+  starBoard?: (Card | null)[][] | null; // 3×3 grid for Star variant; null for other variants
 }
 
 export interface ScoreEntry {
@@ -129,4 +130,5 @@ export const VARIANTS: VariantInfo[] = [
   { key: 'OMAHA_HILO',    label: 'Omaha Hi-Lo',     bettingStructure: 'Pot-limit' },
   { key: 'OMAHA_5_HILO',  label: 'Omaha 5 Hi-Lo',   bettingStructure: 'Pot-limit' },
   { key: 'OMAHA_6_HILO',  label: 'Omaha 6 Hi-Lo',   bettingStructure: 'Pot-limit' },
+  { key: 'STAR',          label: 'Star',             bettingStructure: 'Pot-limit' },
 ];

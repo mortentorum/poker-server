@@ -1,0 +1,17 @@
+.star-board {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  grid-template-rows: repeat(3, auto);
+  gap: 6px; /* overridden by inline style when scaled */
+  justify-content: center;
+}
+
+.star-board__cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.star-board__cell--empty {
+  opacity: 0.4;
+}

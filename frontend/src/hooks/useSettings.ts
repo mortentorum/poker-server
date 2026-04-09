@@ -3,6 +3,7 @@ import { useState, useCallback } from 'react';
 export interface Settings {
   fourColorDeck: boolean;
   showCurrentHand: boolean;
+  cardScale: number;
 }
 
 const STORAGE_KEY = 'poker_settings';
@@ -15,12 +16,13 @@ function loadSettings(): Settings {
       return {
         fourColorDeck:   parsed.fourColorDeck   ?? false,
         showCurrentHand: parsed.showCurrentHand ?? true,
+        cardScale:       parsed.cardScale        ?? 1.0,
       };
     }
   } catch {
     // ignore
   }
-  return { fourColorDeck: false, showCurrentHand: true };
+  return { fourColorDeck: false, showCurrentHand: true, cardScale: 1.0 };
 }
 
 function saveSettings(s: Settings): void {

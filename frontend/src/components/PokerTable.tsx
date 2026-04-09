@@ -5,6 +5,7 @@ import ActionPanel from './ActionPanel';
 import CardDisplay, { RANK_LABEL, SUIT_SYMBOL } from './CardDisplay';
 import PlayerSeat from './PlayerSeat';
 import PotDisplay from './PotDisplay';
+import StarBoardDisplay from './StarBoardDisplay';
 import './PokerTable.css';
 
 interface Props {
@@ -86,7 +87,8 @@ export default function PokerTable({
   // Find my seat index from the player list
   const myIndex = gameState.players.findIndex(p => p.id === myId);
 
-  const { fourColorDeck: fourColor, showCurrentHand } = settings;
+  const { fourColorDeck: fourColor, showCurrentHand, cardScale } = settings;
+  const scale = cardScale ?? 1.0;
 
   // Current hand label shown near my hole cards
   const currentHandLabel = (handInProgress && showCurrentHand)
@@ -137,18 +139,21 @@ export default function PokerTable({
             <div className="stage-label">{gameState.stage.replace('_', ' ')}</div>
           )}
 
-          {/* Community cards */}
-          <div className="community-cards">
-            {gameState.communityCards.map((card, i) => (
-              <CardDisplay key={i} card={card} fourColor={fourColor} />
-            ))}
-            {/* Placeholders */}
-            {Array.from({ length: Math.max(0, 5 - gameState.communityCards.length) }).map(
-              (_, i) => (
-                <div key={`ph-${i}`} className="card-placeholder" />
-              ),
-            )}
-          </div>
+          {/* Community cards — grid for Star, linear row for all other variants */}
+          {gameState.starBoard ? (
+            <StarBoardDisplay board={gameState.starBoard} fourColor={fourColor} scale={scale} />
+          ) : (
+            <div className="community-cards">
+              {gameState.communityCards.map((card, i) => (
+                <CardDisplay key={i} card={card} fourColor={fourColor} scale={scale} />
+              ))}
+              {Array.from({ length: Math.max(0, 5 - gameState.communityCards.length) }).map(
+                (_, i) => (
+                  <div key={`ph-${i}`} className="card-placeholder" />
+                ),
+              )}
+            </div>
+          )}
 
           {/* Pot — always shown once a hand has started */}
           {gameState.handNumber > 0 && <PotDisplay pot={gameState.pot} />}
@@ -259,7 +264,7 @@ export default function PokerTable({
             )}
             <div className="my-hole-cards__row">
               {gameState.myHoleCards.map((card, i) => (
-                <CardDisplay key={i} card={card} fourColor={fourColor} />
+                <CardDisplay key={i} card={card} fourColor={fourColor} scale={scale} />
               ))}
             </div>
           </div>

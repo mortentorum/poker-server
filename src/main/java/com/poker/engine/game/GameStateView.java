@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+
 /**
  * A filtered snapshot of the game state as seen by one specific player.
  *
@@ -30,6 +31,8 @@ import java.util.Set;
  *                             or {@code null} when not enough community cards are dealt yet
  * @param myCurrentLowHand     description of this player's current best qualifying low hand
  *                             (Hi-Lo games only), or {@code null} when none qualifies or N/A
+ * @param starBoard            3×3 community card grid for Star games; {@code null} for all
+ *                             other variants.  Inner lists use {@code null} for undealt cells.
  */
 public record GameStateView(
         String playerId,
@@ -46,4 +49,5 @@ public record GameStateView(
         Map<String, String> lastActions,
         RaiseBounds raiseBounds,
         String myCurrentHighHand,
-        String myCurrentLowHand) {}
+        String myCurrentLowHand,
+        List<List<Card>> starBoard) {}
