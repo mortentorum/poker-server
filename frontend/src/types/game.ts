@@ -110,7 +110,7 @@ export interface PlayerInfo {
   id: string;
   username: string;
   displayName: string;
-  role: 'PLAYER' | 'ADMIN';
+  role: 'PLAYER' | 'ADMIN' | 'GUEST';
 }
 
 // ── Variant metadata ──────────────────────────────────────────────────────────

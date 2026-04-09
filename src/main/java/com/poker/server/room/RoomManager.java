@@ -116,8 +116,8 @@ public class RoomManager {
     }
 
     public int joinRoom(String roomId, String playerId, String playerName,
-                        String connectionId, boolean isAdmin) {
-        return getRoom(roomId).addPlayer(playerId, playerName, connectionId, isAdmin);
+                        String connectionId, boolean isAdmin, boolean isGuest) {
+        return getRoom(roomId).addPlayer(playerId, playerName, connectionId, isAdmin, isGuest);
     }
 
     public GameRoom getRoom(String roomId) {

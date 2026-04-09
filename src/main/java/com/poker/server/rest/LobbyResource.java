@@ -77,6 +77,7 @@ public class LobbyResource {
      */
     @POST
     @Path("/create")
+    @RolesAllowed({"PLAYER", "ADMIN"})
     public Response create(CreateRoomRequest req) {
         if (req == null || req.config() == null) {
             return Response.status(Response.Status.BAD_REQUEST)

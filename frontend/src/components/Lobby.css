@@ -57,6 +57,18 @@
   font-size: 0.85rem;
 }
 
+.lobby__guest-banner {
+  background: rgba(76, 175, 122, 0.12);
+  border: 1px solid rgba(76, 175, 122, 0.3);
+  border-radius: 8px;
+  padding: 0.6rem 1rem;
+  color: #8bc99a;
+  font-size: 0.85rem;
+  text-align: center;
+  max-width: 420px;
+  width: 100%;
+}
+
 .lobby__section {
   border-top: 1px solid #333;
   padding-top: 12px;

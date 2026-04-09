@@ -129,3 +129,36 @@
 .auth-link:hover {
   color: #6dd4a0;
 }
+
+/* ── Guest section ────────────────────────────────────────────────────────── */
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 1.5rem 0;
+  color: #5a7a50;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #2d5a3d;
+}
+
+.auth-form--guest {
+  opacity: 0.85;
+}
+
+.auth-btn--guest {
+  background: #3a5a44;
+}
+
+.auth-btn--guest:hover:not(:disabled) {
+  background: #4a7058;
+}

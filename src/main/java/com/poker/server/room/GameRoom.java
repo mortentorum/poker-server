@@ -58,6 +58,9 @@ public class GameRoom {
     /** Tracks which connected players hold the ADMIN role (for host priority). */
     private final Map<String, Boolean> playerIsAdmin = new LinkedHashMap<>();
 
+    /** Player IDs that belong to guest sessions (no persistence, no hosting). */
+    private final Set<String> guestPlayerIds = new HashSet<>();
+
     /**
      * Total chips ever bought in per player (initial stack + all rebuys).
      * Populated when a player first joins; incremented on each rebuy.
@@ -176,11 +179,14 @@ public class GameRoom {
      * connection may not yet be fully open).
      *
      * @param isAdmin whether the joining player holds the ADMIN role
+     * @param isGuest whether the joining player is a guest (no persistence, cannot host)
      * @return the player's seat number (0-based)
      */
     public synchronized int addPlayer(String playerId, String playerName,
-                                      String connectionId, boolean isAdmin) {
+                                      String connectionId, boolean isAdmin,
+                                      boolean isGuest) {
         playerIsAdmin.put(playerId, isAdmin);
+        if (isGuest) guestPlayerIds.add(playerId);
 
         if (findPlayerById(playerId) != null) {
             // Reconnect — update connection ID and re-announce
@@ -472,6 +478,11 @@ public class GameRoom {
                 .toList();
     }
 
+    /** Returns true if the given player is a guest. */
+    public boolean isGuest(String playerId) {
+        return guestPlayerIds.contains(playerId);
+    }
+
     public synchronized boolean isHandInProgress() {
         if (session == null) return false;
         GameStage stage = session.getCurrentStage();
@@ -538,6 +549,7 @@ public class GameRoom {
         players.clear();
         playerToConnId.clear();   // should already be empty, but guard against any edge case
         playerIsAdmin.clear();
+        guestPlayerIds.clear();
         playerTotalBuyins.clear();
         playerHandsPlayed.clear();
         playerHandsWon.clear();
@@ -566,14 +578,24 @@ public class GameRoom {
         }
     }
 
-    /** Persists final player results when the room empties. */
+    /** Persists final player results when the room empties (guests excluded). */
     private void persistFinalResults() {
         Map<String, Integer> finalChips = new LinkedHashMap<>();
-        for (Player p : players) finalChips.put(p.getId(), p.getChips());
+        Map<String, Integer> filteredBuyins = new LinkedHashMap<>();
+        Map<String, Integer> filteredHandsPlayed = new LinkedHashMap<>();
+        Map<String, Integer> filteredHandsWon = new LinkedHashMap<>();
+        for (Player p : players) {
+            if (guestPlayerIds.contains(p.getId())) continue;
+            finalChips.put(p.getId(), p.getChips());
+            filteredBuyins.put(p.getId(), playerTotalBuyins.getOrDefault(p.getId(), config.startingChips()));
+            filteredHandsPlayed.put(p.getId(), playerHandsPlayed.getOrDefault(p.getId(), 0));
+            filteredHandsWon.put(p.getId(), playerHandsWon.getOrDefault(p.getId(), 0));
+        }
+        if (finalChips.isEmpty()) return; // all players were guests — nothing to persist
         try {
             persistenceService.completeGame(
-                    gameRecordId, finalChips, playerTotalBuyins,
-                    playerHandsPlayed, playerHandsWon);
+                    gameRecordId, finalChips, filteredBuyins,
+                    filteredHandsPlayed, filteredHandsWon);
         } catch (Exception e) {
             LOG.warnf("Failed to complete game record %s: %s", gameRecordId, e.getMessage());
         }
@@ -859,9 +881,10 @@ public class GameRoom {
      * Assigns {@code candidateId} as host if:
      * <ul>
      *   <li>the room has no connected players yet (first join), or
-     *   <li>the candidate is an admin and the current host is not.
+     *   <li>the candidate is an admin and the current host is not, or
+     *   <li>the current host is a guest and the candidate is a registered player.
      * </ul>
-     * An admin who was already here keeps priority over a later-joining admin.
+     * Guests can become host only if they are the first player in an empty room.
      */
     private void electHost(String candidateId, boolean isAdmin) {
         boolean roomWasEmpty = playerToConnId.size() == 1; // called after the put
@@ -869,19 +892,26 @@ public class GameRoom {
             hostPlayerId = candidateId;
         } else if (isAdmin && !playerIsAdmin.getOrDefault(hostPlayerId, false)) {
             hostPlayerId = candidateId;
+        } else if (!guestPlayerIds.contains(candidateId) && guestPlayerIds.contains(hostPlayerId)) {
+            // Registered player takes host from a guest
+            hostPlayerId = candidateId;
         }
     }
 
     /**
      * Picks a replacement host from currently connected players.
-     * Prefers admins (in join order), falls back to the first connected player.
+     * Prefers admins first, then registered players, then guests as last resort.
      */
     private String pickNextHost() {
         // First pass: prefer an admin
         for (String pid : playerToConnId.keySet()) {
             if (playerIsAdmin.getOrDefault(pid, false)) return pid;
         }
-        // Fallback: first connected player
+        // Second pass: prefer a registered (non-guest) player
+        for (String pid : playerToConnId.keySet()) {
+            if (!guestPlayerIds.contains(pid)) return pid;
+        }
+        // Last resort: first connected player (even if guest)
         return playerToConnId.keySet().iterator().next();
     }
 

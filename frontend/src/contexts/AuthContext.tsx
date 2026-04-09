@@ -5,6 +5,7 @@ interface AuthContextValue {
   player: PlayerInfo | null;
   loading: boolean;
   login: (username: string, password: string) => Promise<void>;
+  guestLogin: (displayName: string) => Promise<void>;
   logout: () => Promise<void>;
   /** Called by RegisterPage after a successful registration response. */
   setPlayer: (p: PlayerInfo) => void;
@@ -40,13 +41,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setPlayer(info);
   }
 
+  async function guestLogin(displayName: string) {
+    const res = await fetch('/api/auth/guest', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ displayName }),
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({})) as { error?: string };
+      throw new Error(body.error ?? 'Guest login failed');
+    }
+    const info = await res.json() as PlayerInfo;
+    setPlayer(info);
+  }
+
   async function logout() {
     await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
     setPlayer(null);
   }
 
   return (
-    <AuthContext.Provider value={{ player, loading, login, logout, setPlayer }}>
+    <AuthContext.Provider value={{ player, loading, login, guestLogin, logout, setPlayer }}>
       {children}
     </AuthContext.Provider>
   );

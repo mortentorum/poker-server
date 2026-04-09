@@ -83,3 +83,9 @@
   color: #e88a8a;
   border-color: #a04040;
 }
+
+.navbar__guest-tag {
+  color: #6d8a60;
+  font-size: 0.8rem;
+  font-weight: 400;
+}

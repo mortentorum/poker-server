@@ -80,7 +80,8 @@ public class PokerWebSocket {
         }
 
         try {
-            room.addPlayer(pid, name, connectionId, identity.hasRole("ADMIN"));
+            room.addPlayer(pid, name, connectionId,
+                    identity.hasRole("ADMIN"), identity.hasRole("GUEST"));
         } catch (Exception e) {
             LOG.errorf("Error adding player %s: %s", pid, e.getMessage());
             sendErrorSync("Could not join room: " + e.getMessage());

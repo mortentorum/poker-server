@@ -39,8 +39,15 @@ public class AuthResource {
 
     private static final Logger LOG = Logger.getLogger(AuthResource.class);
 
-    // Cookie max-age: 7 days
+    // Cookie max-age: 7 days for registered players
     private static final int COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
+
+    // Cookie max-age: 4 hours for guests
+    private static final int GUEST_COOKIE_MAX_AGE = 60 * 60 * 4;
+
+    /** Regex: 2–20 chars, alphanumeric + spaces, no leading/trailing space. */
+    private static final java.util.regex.Pattern GUEST_NAME_PATTERN =
+            java.util.regex.Pattern.compile("^[a-zA-Z0-9][a-zA-Z0-9 ]{0,18}[a-zA-Z0-9]$");
 
     @Inject PlayerAccountRepository playerRepo;
     @Inject InviteCodeRepository    inviteRepo;
@@ -54,6 +61,8 @@ public class AuthResource {
                                    String username,
                                    String displayName,
                                    String password) {}
+
+    public record GuestRequest(String displayName) {}
 
     public record PlayerInfo(String id,
                               String username,
@@ -145,6 +154,38 @@ public class AuthResource {
     }
 
     @POST
+    @Path("/guest")
+    @PermitAll
+    public Response guest(GuestRequest req, @Context RoutingContext rc) {
+        if (req == null || req.displayName() == null || req.displayName().isBlank()) {
+            return badRequest("displayName is required");
+        }
+        String name = req.displayName().strip();
+
+        // Single-character names: allow them (min 2 chars enforced by pattern)
+        if (!GUEST_NAME_PATTERN.matcher(name).matches()) {
+            return badRequest("Display name must be 2–20 characters (letters, numbers, spaces)");
+        }
+
+        // Reject if name matches a registered player's username (case-insensitive)
+        if (playerRepo.findByUsername(name).isPresent()) {
+            return badRequest("This name is taken by a registered player. Please choose a different name.");
+        }
+
+        String guestId = "guest_" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+        SessionStore.AuthSession session = new SessionStore.AuthSession(
+                guestId, guestId, name, "GUEST");
+        String token = sessionStore.createSession(session);
+
+        rc.response().headers().add("Set-Cookie",
+                cookieString(com.poker.server.auth.PokerAuthMechanism.COOKIE_NAME,
+                        token, GUEST_COOKIE_MAX_AGE));
+
+        LOG.infof("Guest session: %s (%s)", name, guestId);
+        return Response.ok(new PlayerInfo(guestId, guestId, name, "GUEST")).build();
+    }
+
+    @POST
     @Path("/logout")
     @PermitAll
     public Response logout(@Context RoutingContext rc) {
@@ -160,7 +201,8 @@ public class AuthResource {
     public Response me(@Context io.quarkus.security.identity.SecurityIdentity identity) {
         String playerId    = identity.getAttribute("playerId");
         String displayName = identity.getAttribute("displayName");
-        String role        = identity.hasRole("ADMIN") ? "ADMIN" : "PLAYER";
+        String role        = identity.hasRole("ADMIN") ? "ADMIN"
+                           : identity.hasRole("GUEST") ? "GUEST" : "PLAYER";
         String username    = identity.getPrincipal().getName();
         return Response.ok(new PlayerInfo(playerId, username, displayName, role)).build();
     }

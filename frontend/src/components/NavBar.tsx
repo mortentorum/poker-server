@@ -41,12 +41,15 @@ export default function NavBar({ activePage, onNavigate }: Props) {
       </div>
 
       <div className="navbar__user">
-        <span className="navbar__username">{player.displayName}</span>
+        <span className="navbar__username">
+          {player.displayName}
+          {player.role === 'GUEST' && <span className="navbar__guest-tag"> (guest)</span>}
+        </span>
         {player.role === 'ADMIN' && (
           <span className="navbar__role-badge">admin</span>
         )}
         <button className="navbar__logout" onClick={logout}>
-          Logout
+          {player.role === 'GUEST' ? 'Leave' : 'Logout'}
         </button>
       </div>
     </nav>

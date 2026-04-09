@@ -96,10 +96,17 @@ export default function Lobby({ onJoin }: Props) {
         Welcome, <span className="lobby__player-name">{player?.displayName}</span>
       </h1>
 
+      {player?.role === 'GUEST' && (
+        <div className="lobby__guest-banner">
+          Playing as guest. Register to create games and track your stats.
+        </div>
+      )}
+
       <div className="lobby__card">
         {error && <div className="lobby__error">{error}</div>}
 
-        {/* ── Create game ──────────────────────────────────────────────── */}
+        {/* ── Create game (hidden for guests) ─────────────────────────── */}
+        {player?.role !== 'GUEST' && (
         <div className="lobby__section">
           <button
             className="lobby__link"
@@ -182,6 +189,7 @@ export default function Lobby({ onJoin }: Props) {
             Create new game
           </button>
         </div>
+        )}
 
         {/* ── Join by ID ───────────────────────────────────────────────── */}
         <div className="lobby__section">
