@@ -119,9 +119,15 @@ export function useWebSocket(roomId: string): UseWebSocketResult {
 
   useEffect(() => {
     unmounted.current = false;
-    connect();
+    // Defer the connection by one microtask so that React 18 Strict Mode's
+    // immediate cleanup (mount → unmount → remount) cancels the first attempt
+    // before it opens a real WebSocket.  Without this, Strict Mode opens a WS
+    // that is instantly closed, blocking the server's @OnOpen worker thread
+    // while it tries to send on a dying connection.
+    const timerId = setTimeout(connect, 0);
     return () => {
       unmounted.current = true;
+      clearTimeout(timerId);
       if (reconnectTimer.current) clearTimeout(reconnectTimer.current);
       wsRef.current?.close();
     };
