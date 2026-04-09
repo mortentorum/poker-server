@@ -46,14 +46,37 @@
 }
 
 .navbar__user {
+  position: relative;
+}
+
+.navbar__user-btn {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: 0.5rem;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 0.25rem 0.5rem;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s;
+  color: inherit;
+}
+
+.navbar__user-btn:hover,
+.navbar__user-btn--open {
+  background: #1e3d28;
+  border-color: #2d5a3d;
 }
 
 .navbar__username {
   font-size: 0.875rem;
   color: #aac895;
+}
+
+.navbar__guest-tag {
+  color: #6d8a60;
+  font-size: 0.8rem;
+  font-weight: 400;
 }
 
 .navbar__role-badge {
@@ -67,40 +90,47 @@
   letter-spacing: 0.05em;
 }
 
-.navbar__logout {
-  background: none;
-  border: 1px solid #2d5a3d;
-  color: #8ba87a;
-  font-size: 0.8rem;
-  padding: 0.25rem 0.65rem;
-  border-radius: 5px;
-  cursor: pointer;
-  transition: background 0.12s, color 0.12s;
-}
-
-.navbar__logout:hover {
-  background: #1e3d28;
-  color: #e88a8a;
-  border-color: #a04040;
-}
-
-.navbar__guest-tag {
+.navbar__chevron {
+  font-size: 0.65rem;
   color: #6d8a60;
-  font-size: 0.8rem;
-  font-weight: 400;
+  margin-left: 0.1rem;
 }
 
-.navbar__change-pw {
+.navbar__dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  background: #1e3d28;
+  border: 1px solid #2d5a3d;
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  min-width: 160px;
+  overflow: hidden;
+  z-index: 200;
+}
+
+.navbar__dropdown-item {
+  display: block;
+  width: 100%;
   background: none;
   border: none;
-  color: #6d8a60;
-  font-size: 0.78rem;
+  padding: 0.6rem 1rem;
+  text-align: left;
+  font-size: 0.875rem;
+  color: #aac895;
   cursor: pointer;
-  padding: 0;
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  transition: background 0.1s;
 }
 
-.navbar__change-pw:hover {
-  color: #aac895;
+.navbar__dropdown-item:hover {
+  background: #2a5038;
+}
+
+.navbar__dropdown-item--danger {
+  color: #c08080;
+}
+
+.navbar__dropdown-item--danger:hover {
+  background: rgba(160, 64, 64, 0.2);
+  color: #e88a8a;
 }
