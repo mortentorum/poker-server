@@ -1,8 +1,8 @@
 # Technical 
 
 1. [x] Rooms are not persisted to database
-2. [ ] Option to play as guest, just register with a name
-3. [ ] Rooms list get spammed, takes longer and longer to return (up to 10 seconds before aborted). Client have several
+2. [X] Option to play as guest, just register with a name
+3. [X] Rooms list get spammed, takes longer and longer to return (up to 10 seconds before aborted). Client have several
 open requests in parallel, spamming itself. Why so slow? Shouldnt all this be in memory and no-blocking?
 
 
