@@ -128,12 +128,15 @@ public class PokerWebSocket {
     @Blocking
     @OnClose
     public void onClose() {
-        String roomId = connection.pathParam("roomId");
-        String pid    = playerId();
-        LOG.infof("Player '%s' disconnected from room %s", pid, roomId);
+        String roomId       = connection.pathParam("roomId");
+        String pid          = playerId();
+        String connectionId = connection.id();
+        LOG.infof("Player '%s' disconnected from room %s (conn %s)", pid, roomId, connectionId);
         try {
             GameRoom room = roomManager.getRoom(roomId);
-            room.removePlayer(pid);
+            // Pass the closing connection's ID so the room can distinguish a
+            // stale close (superseded by a newer connection) from a real one.
+            room.removePlayer(pid, connectionId);
             // Rooms persist after all players leave — no removeRoom call here.
             // Admins can delete rooms via DELETE /api/lobby/rooms/{roomId}.
         } catch (Exception e) {

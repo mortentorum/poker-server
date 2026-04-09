@@ -243,10 +243,40 @@ public class GameRoom {
      * If the host leaves and others remain, a new host is assigned.
      * If the room is now empty, persists final game results and resets state
      * so the room can host a fresh session when players return.
+     *
+     * <p>Overload without connection ID — unconditionally removes.
      */
     public synchronized void removePlayer(String playerId) {
-        String connId = playerToConnId.remove(playerId);
-        if (connId == null) return;
+        removePlayer(playerId, null);
+    }
+
+    /**
+     * Removes a player, but only if their current connection matches
+     * {@code connectionId}.  When a player reconnects quickly (e.g. React
+     * Strict Mode double-mount, browser refresh), a new {@code @OnOpen} may
+     * register a replacement connection <em>before</em> the old
+     * {@code @OnClose} fires.  Without this guard the stale close would evict
+     * the live connection.
+     *
+     * @param playerId     the player to remove
+     * @param connectionId the closing connection's ID; if non-null and it does
+     *                     not match the currently stored ID the removal is
+     *                     skipped (a newer connection has already replaced it)
+     */
+    public synchronized void removePlayer(String playerId, String connectionId) {
+        String currentConnId = playerToConnId.get(playerId);
+        if (currentConnId == null) return;
+
+        // If a specific connection ID was supplied, only proceed when it
+        // matches the one we currently hold — otherwise a newer connection
+        // has already replaced this one and we must not evict it.
+        if (connectionId != null && !connectionId.equals(currentConnId)) {
+            LOG.debugf("Ignoring stale close for player %s (conn %s ≠ active %s)",
+                    playerId, connectionId, currentConnId);
+            return;
+        }
+
+        playerToConnId.remove(playerId);
 
         Player player = findPlayerById(playerId);
         if (player == null) return;
