@@ -88,11 +88,10 @@ public class PokerWebSocket {
             return;
         }
 
-        // Send initial messages via the room's fire-and-forget mechanism.
-        // This avoids blocking the worker thread on connection.sendText().await()
-        // which can hang for seconds when the WebSocket is already closing
-        // (e.g. React Strict Mode discards the first mount's connection).
-        room.sendInitialState(pid);
+        // Send initial messages (existing-player roster + optional game state)
+        for (OutboundMessage msg : room.getInitialMessagesFor(pid)) {
+            sendSync(msg);
+        }
     }
 
     @Blocking
@@ -187,7 +186,7 @@ public class PokerWebSocket {
     private void sendSync(OutboundMessage message) {
         try {
             String json = objectMapper.writeValueAsString(message);
-            connection.sendText(json).await().atMost(java.time.Duration.ofSeconds(5));
+            connection.sendText(json).await().indefinitely();
         } catch (Exception e) {
             LOG.warnf("Could not send message: %s", e.getMessage());
         }

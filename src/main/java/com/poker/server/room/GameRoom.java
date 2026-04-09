@@ -461,23 +461,6 @@ public class GameRoom {
     }
 
     /**
-     * Sends initial messages (player roster, scoreboard, optional game state) to
-     * the specified player via the room's fire-and-forget send mechanism.
-     *
-     * <p>Unlike the old approach of returning a list and sending via the CDI
-     * connection proxy ({@code sendSync}), this never blocks the calling thread.
-     * If the connection is already closed (e.g. React Strict Mode discarding the
-     * first mount's WebSocket), the sends silently no-op.
-     */
-    public synchronized void sendInitialState(String playerId) {
-        String connId = playerToConnId.get(playerId);
-        if (connId == null) return;
-        for (OutboundMessage msg : getInitialMessagesFor(playerId)) {
-            sendTo(connId, msg);
-        }
-    }
-
-    /**
      * Returns the sequence of messages delivered to a player immediately after
      * their connection is established.
      */
