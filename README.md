@@ -13,7 +13,7 @@ Online multiplayer Texas Hold'em — cash game style with configurable blinds an
 | Backend | Java 25, Quarkus 3.x (WebSockets Next + REST Jackson) |
 | Frontend | React 18, TypeScript, Vite |
 | Testing | JUnit 5 + AssertJ |
-| Persistence | In-memory (Phase 1b) — SQLite → Aurora PostgreSQL in later phases |
+| Persistence | SQLite → Aurora PostgreSQL in later phases |
 
 ---
 
@@ -23,13 +23,13 @@ You need two terminals.
 
 ### Prerequisites
 
-- Java 25 JDK (e.g. `C:/Program Files/Java/jdk-25`)
+- Java 25 JDK
 - Node.js 18+ with npm
 
 ### Terminal 1 — backend
 
 ```bash
-JAVA_HOME="C:/Program Files/Java/jdk-25" ./mvnw quarkus:dev
+./mvnw quarkus:dev
 ```
 
 Quarkus starts on **http://localhost:8080** with live reload enabled.
@@ -44,32 +44,24 @@ npm run dev
 
 Vite starts on **http://localhost:5173** and proxies `/api/*` and `/ws/*` to Quarkus.
 
-**Open http://localhost:5173 in your browser.**
+**Open http://localhost:5173 in your browser, use different browser for testing several players.**
 
 ---
 
-## Playing a game
-
-1. Open **http://localhost:5173** in two or more browser tabs (or different browsers).
-2. In the first tab, enter a name and click **Create new game** — note the 6-character room code.
-3. In the other tabs, enter a different name, paste the room code, and click **Join**.
-4. Once at least 2 players are in the waiting room, the host clicks **Start game**.
-5. Play Texas Hold'em — each player sees only their own hole cards until showdown.
-
----
 
 ## Other commands
 
 ```bash
 # Backend
-JAVA_HOME="C:/Program Files/Java/jdk-25" ./mvnw clean compile   # compile only
-JAVA_HOME="C:/Program Files/Java/jdk-25" ./mvnw test            # run backend tests (82 tests)
+./mvnw clean compile                              # compile only
+./mvnw test                                       # run backend tests (82 tests)
+mvn package -Dquarkus.package.jar.type=uber-jar   # Build full jar for deployment
+
 
 # Frontend
-cd frontend && npm run build    # production build
+cd frontend && npm run build                      # production build
 ```
 
----
 
 ## Project structure
 
