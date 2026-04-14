@@ -2,9 +2,7 @@
 
 Online multiplayer poker platform — cash game style with configurable blinds and starting chips.
 
-**Current phase**: Phase 3 — Omaha variants (Hi-Lo, Omaha 5/6).
-
-Supported variants: Texas Hold'em (no-limit), Omaha / Omaha 5 / Omaha 6 (pot-limit), Omaha Hi-Lo / Omaha 5 Hi-Lo / Omaha 6 Hi-Lo (pot-limit, hi-lo split).
+Supported variants: Texas Hold'em (no-limit), Omaha / Omaha 5 / Omaha 6 (pot-limit), Omaha Hi-Lo / Omaha 5 Hi-Lo / Omaha 6 Hi-Lo (pot-limit, hi-lo split) / Star
 
 ---
 
