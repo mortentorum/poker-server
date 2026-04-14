@@ -140,6 +140,48 @@
   font-style: italic;
 }
 
+/* ── Stage label variant suffix (dealer's choice) ─────────────────────────── */
+.stage-label__variant {
+  color: rgba(255, 255, 255, 0.35);
+  font-size: 0.7rem;
+}
+
+/* ── Dealer's-choice variant picker ───────────────────────────────────────── */
+.dc-picker {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  background: rgba(0, 0, 0, 0.55);
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  margin-top: 4px;
+}
+
+.dc-picker__title {
+  font-size: 0.88rem;
+  font-weight: bold;
+  color: #f5d060;
+  letter-spacing: 0.04em;
+}
+
+.dc-picker__select {
+  background: #1a3a1f;
+  color: #e0f0e3;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 5px;
+  padding: 5px 10px;
+  font-size: 0.9rem;
+  cursor: pointer;
+  min-width: 160px;
+}
+
+.dc-picker__select:focus {
+  outline: none;
+  border-color: rgba(255, 255, 255, 0.5);
+}
+
 /* ── My hole cards (hero display) ─────────────────────────────────────────── */
 .my-hole-cards {
   position: absolute;

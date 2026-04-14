@@ -162,6 +162,13 @@ public class PokerWebSocket {
                 if (msg.text() == null || msg.text().isBlank()) { sendErrorSync("CHAT requires text"); return; }
                 room.handleChat(pid, msg.text());
             }
+            case "SELECT_VARIANT" -> {
+                if (msg.variantKey() == null || msg.variantKey().isBlank()) {
+                    sendErrorSync("SELECT_VARIANT requires variantKey");
+                    return;
+                }
+                room.selectVariant(pid, msg.variantKey().trim().toUpperCase());
+            }
             default -> sendErrorSync("Unknown message type: " + msg.type());
         }
     }

@@ -17,13 +17,16 @@ const DEFAULT_CONFIG: GameConfig = {
 
 export default function Lobby({ onJoin }: Props) {
   const { player } = useAuth();
-  const [roomName,     setRoomName]     = useState('');
-  const [joinRoomId,   setJoinRoomId]   = useState('');
-  const [rooms,        setRooms]        = useState<RoomSummary[]>([]);
-  const [error,        setError]        = useState<string | null>(null);
-  const [config,       setConfig]       = useState<GameConfig>(DEFAULT_CONFIG);
-  const [variantKey,   setVariantKey]   = useState('TEXAS_HOLDEM');
-  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [roomName,      setRoomName]      = useState('');
+  const [joinRoomId,    setJoinRoomId]    = useState('');
+  const [rooms,         setRooms]         = useState<RoomSummary[]>([]);
+  const [error,         setError]         = useState<string | null>(null);
+  const [config,        setConfig]        = useState<GameConfig>(DEFAULT_CONFIG);
+  const [variantKey,    setVariantKey]    = useState('TEXAS_HOLDEM');
+  const [dcTimeout,     setDcTimeout]     = useState(30);
+  const [showAdvanced,  setShowAdvanced]  = useState(false);
+
+  const isDealersChoice = variantKey === 'DEALERS_CHOICE';
 
   useEffect(() => {
     let cancelled = false;
@@ -49,11 +52,18 @@ export default function Lobby({ onJoin }: Props) {
   async function handleCreate() {
     setError(null);
     try {
+      const body: Record<string, unknown> = {
+        config,
+        roomName: roomName.trim() || null,
+        variantKey,
+      };
+      if (isDealersChoice) body.dealerChoiceTimeoutSeconds = dcTimeout;
+
       const res = await fetch('/api/lobby/create', {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ config, roomName: roomName.trim() || null, variantKey }),
+        body: JSON.stringify(body),
       });
       if (!res.ok) {
         const body = await res.json() as { error?: string };
@@ -126,11 +136,24 @@ export default function Lobby({ onJoin }: Props) {
                 >
                   {VARIANTS.map(v => (
                     <option key={v.key} value={v.key}>
-                      {v.label} ({v.bettingStructure})
+                      {v.label}{v.key !== 'DEALERS_CHOICE' ? ` (${v.bettingStructure})` : ''}
                     </option>
                   ))}
                 </select>
               </label>
+              {isDealersChoice && (
+                <label>
+                  Dealer pick timeout (seconds)
+                  <input
+                    type="number"
+                    className="lobby__input lobby__input--sm"
+                    value={dcTimeout}
+                    min={5}
+                    max={120}
+                    onChange={e => setDcTimeout(Number(e.target.value))}
+                  />
+                </label>
+              )}
               <label>
                 Room name (optional)
                 <input
@@ -222,7 +245,7 @@ export default function Lobby({ onJoin }: Props) {
                 <span className="lobby__room-name">{room.roomName}</span>
                 <span className="lobby__room-id">{room.roomId}</span>
                 <span className="lobby__room-meta">
-                  {VARIANTS.find(v => v.key === room.variant)?.label ?? room.variant}
+                  {VARIANTS.find(v => v.key === room.variant)?.label ?? room.variant.replace(/_/g, ' ')}
                   {' · '}{room.blinds} blinds · {room.startingChips} chips
                   {' · '}{room.connectedPlayerCount}/{room.maxPlayers} players
                 </span>

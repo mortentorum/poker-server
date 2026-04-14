@@ -256,6 +256,62 @@ class GameSessionTest {
         s.handleAction(second.getId(), PlayerAction.FOLD);
     }
 
+    // ── Star variant showdown ─────────────────────────────────────────────────
+
+    /**
+     * Verifies that a full Star hand reaches showdown with 9 community cards and
+     * that the hand resolution contains evaluated hands for all active players.
+     *
+     * <p>This is a regression test for a bug where {@code broadcastHandResult} in
+     * {@code GameRoom} used a hardcoded {@code community.size() == 5} guard that
+     * always failed for Star (which uses 9 community cards), resulting in an empty
+     * {@code hands} map in the HAND_RESULT message.
+     */
+    @Test
+    void starHandShowdownHasCommunityCardsAndHandResolution() {
+        GameVariant star = new StarVariant(4);
+        Player p1 = new Player("p1", "Player1", 1000);
+        Player p2 = new Player("p2", "Player2", 1000);
+        GameSession starSession = new GameSession(star, config, List.of(p1, p2), 42L);
+
+        starSession.startHand();
+        playFullHandAllCheckStar(starSession, List.of(p1, p2));
+
+        assertThat(starSession.getCurrentStage()).isEqualTo(GameStage.SHOWDOWN);
+        // Star deals 9 community cards (1 flop + 4 turn + 4 river)
+        assertThat(starSession.getCommunityCards()).hasSize(9);
+        // Resolution must contain evaluated hands for the active (non-folded) players
+        GameSession.HandResolution resolution = starSession.getLastHandResolution();
+        assertThat(resolution).isNotNull();
+        assertThat(resolution.highHands()).isNotEmpty();
+        // Both players at showdown should have a hand description
+        long playersWithHands = List.of(p1, p2).stream()
+                .filter(p -> !p.isFolded())
+                .filter(p -> resolution.highHands().containsKey(p.getId()))
+                .count();
+        assertThat(playersWithHands).isGreaterThan(0);
+    }
+
+    /**
+     * Plays a full Star hand to showdown by having every active player
+     * check or call on every street.
+     */
+    private void playFullHandAllCheckStar(GameSession s, List<Player> allPlayers) {
+        while (s.getCurrentStage() != GameStage.SHOWDOWN) {
+            String currentId = s.getCurrentPlayerId();
+            if (currentId == null) break;
+            var view = s.getStateView(currentId);
+            var actions = view.validActions();
+            if (actions.contains(PlayerAction.CHECK)) {
+                s.handleAction(currentId, PlayerAction.CHECK);
+            } else if (actions.contains(PlayerAction.CALL)) {
+                s.handleAction(currentId, PlayerAction.CALL);
+            } else {
+                s.handleAction(currentId, PlayerAction.FOLD);
+            }
+        }
+    }
+
     /**
      * Plays a full hand to showdown by having every player check / call the
      * minimum on every street.

@@ -39,11 +39,15 @@ public class LobbyResource {
     /**
      * POST /api/lobby/create — request body.
      *
-     * @param config     game configuration (blinds, chips, timer)
-     * @param roomName   optional display name
-     * @param variantKey variant identifier; defaults to "TEXAS_HOLDEM" if null/blank
+     * @param config                      game configuration (blinds, chips, timer)
+     * @param roomName                    optional display name
+     * @param variantKey                  variant identifier; use {@code "DEALERS_CHOICE"} to
+     *                                    enable dealer's-choice mode; defaults to "TEXAS_HOLDEM"
+     * @param dealerChoiceTimeoutSeconds  seconds the dealer has to pick a variant before
+     *                                    Texas Hold'em is auto-selected (null = 30 s default)
      */
-    public record CreateRoomRequest(GameConfig config, String roomName, String variantKey) {}
+    public record CreateRoomRequest(GameConfig config, String roomName, String variantKey,
+                                    Integer dealerChoiceTimeoutSeconds) {}
 
     public record CreateRoomResponse(String roomId, String roomName) {}
 
@@ -88,17 +92,22 @@ public class LobbyResource {
         String variantKey = (req.variantKey() == null || req.variantKey().isBlank())
                 ? "TEXAS_HOLDEM" : req.variantKey().trim().toUpperCase();
 
-        if (!VariantRegistry.isValid(variantKey)) {
+        boolean isDealersChoice = "DEALERS_CHOICE".equals(variantKey);
+
+        if (!isDealersChoice && !VariantRegistry.isValid(variantKey)) {
             return Response.status(Response.Status.BAD_REQUEST)
                     .entity("{\"error\":\"Unknown variant: " + variantKey + "\"}")
                     .build();
         }
 
+        int dcTimeout = (req.dealerChoiceTimeoutSeconds() != null && req.dealerChoiceTimeoutSeconds() > 0)
+                ? req.dealerChoiceTimeoutSeconds() : 30;
+
         String hostPlayerId = identity.getAttribute("playerId");
 
         try {
             String roomId = roomManager.createRoom(req.config(), variantKey,
-                    hostPlayerId, req.roomName());
+                    hostPlayerId, req.roomName(), isDealersChoice, dcTimeout);
             GameRoom room = roomManager.getRoom(roomId);
             return Response.ok(new CreateRoomResponse(roomId, room.getRoomName())).build();
         } catch (IllegalArgumentException e) {

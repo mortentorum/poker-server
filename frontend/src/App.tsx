@@ -10,6 +10,7 @@ import Chat from './components/Chat';
 import AdminPanel from './components/AdminPanel';
 import { useWebSocket } from './hooks/useWebSocket';
 import { useSettings } from './hooks/useSettings';
+import type { DealerChoiceRequest } from './types/game';
 import './App.css';
 
 // ── Root: wrap everything in AuthProvider ─────────────────────────────────────
@@ -216,6 +217,8 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
     scoreboard,
     roomName,
     hostPlayerId,
+    nextDealerPlayerId,
+    dealerChoiceRequest,
     connected,
     error,
     lastHandResult,
@@ -225,6 +228,7 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
     sendRebuy,
     assignHost,
     sendChat,
+    selectVariant,
   } = useWebSocket(roomId);
 
   // Track unread chat count when chat is hidden
@@ -366,7 +370,8 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
       {/* ── Main area ────────────────────────────────────────────────────── */}
       <div className="game-area">
         <div className="game-area__main">
-          {!handInProgress && gameState === null && (
+          {/* Before first hand: waiting room (no DC request) or DC picker (DC request pending) */}
+          {!handInProgress && gameState === null && !dealerChoiceRequest && (
             <WaitingRoom
               roomId={roomId}
               roomName={displayName}
@@ -377,16 +382,27 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
               onStartHand={startHand}
             />
           )}
+          {/* Dealer's-choice picker shown before first hand (no gameState yet) */}
+          {!handInProgress && gameState === null && dealerChoiceRequest && (
+            <PreGameDealerPicker
+              request={dealerChoiceRequest}
+              myId={myId}
+              onSelect={selectVariant}
+            />
+          )}
           {gameState !== null && (
             <PokerTable
               gameState={gameState}
               myId={myId}
               isHost={isHost}
+              nextDealerPlayerId={nextDealerPlayerId}
+              dealerChoiceRequest={dealerChoiceRequest}
               connectedPlayers={connectedPlayers}
               lastHandResult={lastHandResult}
               settings={settings}
               onAction={sendAction}
               onStartHand={startHand}
+              onSelectVariant={selectVariant}
             />
           )}
         </div>
@@ -493,6 +509,69 @@ interface WaitingRoomProps {
   players: string[];
   onStartHand: () => void;
 }
+
+// ── Pre-game dealer's-choice picker ──────────────────────────────────────────
+
+interface PreGameDealerPickerProps {
+  request: DealerChoiceRequest;
+  myId: string;
+  onSelect: (variantKey: string) => void;
+}
+
+function PreGameDealerPicker({ request, myId, onSelect }: PreGameDealerPickerProps) {
+  const [picked, setPicked] = useState(request.variants[0]?.key ?? 'TEXAS_HOLDEM');
+  const [remaining, setRemaining] = useState(0);
+  const amDealer = request.dealerPlayerId === myId;
+
+  useEffect(() => {
+    const tick = () => {
+      const secs = Math.max(0, Math.ceil((request.deadlineMs - Date.now()) / 1000));
+      setRemaining(secs);
+    };
+    tick();
+    const id = setInterval(tick, 500);
+    return () => clearInterval(id);
+  }, [request.deadlineMs]);
+
+  return (
+    <div className="waiting-room">
+      <div className="waiting-room__card">
+        <h2 className="waiting-room__title">Dealer's Choice</h2>
+        {amDealer ? (
+          <>
+            <p className="waiting-room__waiting-msg">
+              You're the dealer — pick a game ({remaining}s)
+            </p>
+            <div className="waiting-room__start">
+              <select
+                className="lobby__input lobby__input--sm"
+                value={picked}
+                onChange={e => setPicked(e.target.value)}
+                style={{ marginBottom: '12px' }}
+              >
+                {request.variants.map(v => (
+                  <option key={v.key} value={v.key}>{v.name}</option>
+                ))}
+              </select>
+              <button
+                className="waiting-room__start-btn"
+                onClick={() => onSelect(picked)}
+              >
+                Start hand
+              </button>
+            </div>
+          </>
+        ) : (
+          <p className="waiting-room__waiting-msg">
+            Waiting for {request.dealerName} to pick a game… ({remaining}s)
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── Pre-game waiting room ─────────────────────────────────────────────────────
 
 function WaitingRoom({ roomId, roomName, myName, isHost, hostName, players, onStartHand }: WaitingRoomProps) {
   const hasCustomName = roomName !== roomId;

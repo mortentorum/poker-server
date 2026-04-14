@@ -39,8 +39,8 @@ public class GameRoom {
     private final String roomId;
     private final String roomName;
     private final GameConfig config;
-    private final GameVariant variant;
-    private final String variantKey;
+    private final GameVariant variant;        // original/default variant (immutable)
+    private final String variantKey;          // original key ("DEALERS_CHOICE" or a real variant)
     private String hostPlayerId;
     private final ObjectMapper objectMapper;
     private final OpenConnections openConnections;
@@ -48,6 +48,32 @@ public class GameRoom {
     private final GamePersistenceService persistenceService; // may be null in tests
     private final RoomStateService roomStateService;         // may be null in tests
     private String gameRecordId;                             // null if no persistence
+
+    // ── Dealer's-choice mode ──────────────────────────────────────────────────
+
+    /** True when this room was created as a dealer's-choice game. */
+    private final boolean isDealersChoice;
+
+    /**
+     * Seconds the dealer has to pick a variant before Texas Hold'em is auto-selected.
+     * Always {@code >= 1} when {@link #isDealersChoice} is true.
+     */
+    private final int dealerChoiceTimeoutSeconds;
+
+    /**
+     * The variant to use for the <em>next</em> hand.  In normal mode this equals
+     * {@link #variant}.  In dealer's-choice mode it is updated before each hand.
+     */
+    private GameVariant activeVariant;
+
+    /** Key matching {@link #activeVariant}. */
+    private String activeVariantKey;
+
+    // Dealer's-choice selection state (all null / -1 when not awaiting selection)
+    private String pendingDealerId    = null;
+    private String pendingDealerName  = null;
+    private long   dcTimerId          = -1L;
+    private long   dcDeadlineMs       = 0L;
 
     /** All players who have ever joined this room (join order = seat order). */
     private final List<Player> players = new ArrayList<>();
@@ -107,18 +133,9 @@ public class GameRoom {
                     OpenConnections openConnections, Vertx vertx,
                     GamePersistenceService persistenceService, String gameRecordId,
                     RoomStateService roomStateService) {
-        this.roomId             = roomId;
-        this.roomName           = roomName;
-        this.config             = config;
-        this.variant            = variant;
-        this.variantKey         = variant.getClass().getSimpleName(); // fallback; callers may pass key separately
-        this.hostPlayerId       = hostPlayerId;
-        this.objectMapper       = objectMapper;
-        this.openConnections    = openConnections;
-        this.vertx              = vertx;
-        this.persistenceService = persistenceService;
-        this.gameRecordId       = gameRecordId;
-        this.roomStateService   = roomStateService;
+        this(roomId, roomName, config, variant, variant.getClass().getSimpleName(),
+                hostPlayerId, objectMapper, openConnections, vertx,
+                persistenceService, gameRecordId, roomStateService, false, 30);
     }
 
     /**
@@ -130,18 +147,37 @@ public class GameRoom {
                     OpenConnections openConnections, Vertx vertx,
                     GamePersistenceService persistenceService, String gameRecordId,
                     RoomStateService roomStateService) {
-        this.roomId             = roomId;
-        this.roomName           = roomName;
-        this.config             = config;
-        this.variant            = variant;
-        this.variantKey         = variantKey;
-        this.hostPlayerId       = hostPlayerId;
-        this.objectMapper       = objectMapper;
-        this.openConnections    = openConnections;
-        this.vertx              = vertx;
-        this.persistenceService = persistenceService;
-        this.gameRecordId       = gameRecordId;
-        this.roomStateService   = roomStateService;
+        this(roomId, roomName, config, variant, variantKey,
+                hostPlayerId, objectMapper, openConnections, vertx,
+                persistenceService, gameRecordId, roomStateService, false, 30);
+    }
+
+    /**
+     * Full constructor with dealer's-choice support.
+     */
+    public GameRoom(String roomId, String roomName, GameConfig config,
+                    GameVariant variant, String variantKey,
+                    String hostPlayerId, ObjectMapper objectMapper,
+                    OpenConnections openConnections, Vertx vertx,
+                    GamePersistenceService persistenceService, String gameRecordId,
+                    RoomStateService roomStateService,
+                    boolean isDealersChoice, int dealerChoiceTimeoutSeconds) {
+        this.roomId                    = roomId;
+        this.roomName                  = roomName;
+        this.config                    = config;
+        this.variant                   = variant;
+        this.variantKey                = variantKey;
+        this.hostPlayerId              = hostPlayerId;
+        this.objectMapper              = objectMapper;
+        this.openConnections           = openConnections;
+        this.vertx                     = vertx;
+        this.persistenceService        = persistenceService;
+        this.gameRecordId              = gameRecordId;
+        this.roomStateService          = roomStateService;
+        this.isDealersChoice           = isDealersChoice;
+        this.dealerChoiceTimeoutSeconds = Math.max(1, dealerChoiceTimeoutSeconds);
+        this.activeVariant             = variant;
+        this.activeVariantKey          = variantKey;
     }
 
     /**
@@ -166,6 +202,12 @@ public class GameRoom {
         this.gameRecordId       = null; // created on next startHand
         this.roomStateService   = roomStateService;
         this.lastDealerPlayerId = snapshot.lastDealerPlayerId();
+        // Dealer's choice state — restored rooms default to the saved variant key.
+        // "DEALERS_CHOICE" is a meta-key; the actual default variant is TEXAS_HOLDEM.
+        this.isDealersChoice            = "DEALERS_CHOICE".equals(snapshot.variantKey());
+        this.dealerChoiceTimeoutSeconds = 30;
+        this.activeVariant              = variant; // TEXAS_HOLDEM for DC rooms
+        this.activeVariantKey           = isDealersChoice ? "TEXAS_HOLDEM" : snapshot.variantKey();
 
         // Restore players in seat order with their saved chip counts
         for (RoomStateService.PlayerSnapshot ps : snapshot.players()) {
@@ -326,18 +368,152 @@ public class GameRoom {
     }
 
     /**
-     * Starts a new hand.  Only the host may trigger this.
+     * Starts a new hand (or enters dealer-choice selection if this is a
+     * dealer's-choice room).
+     *
+     * <p>Normal mode: only the host may call this.
+     * <p>Dealer's-choice mode: the next dealer (or the host before the first hand)
+     * must call this; it triggers variant-selection rather than an immediate hand start.
      */
     public synchronized void startHand(String requesterId) {
-        if (!requesterId.equals(hostPlayerId)) {
-            sendError(requesterId, "Only the host can start a hand");
-            return;
-        }
         if (isHandInProgress()) {
             sendError(requesterId, "A hand is already in progress");
             return;
         }
+        if (pendingDealerId != null) {
+            sendError(requesterId, "Waiting for variant selection");
+            return;
+        }
 
+        if (isDealersChoice) {
+            // Validate that the requester is the next dealer (or host for the first hand)
+            String nextDealer = computeNextDealerPlayerId();
+            boolean isNextDealer = requesterId.equals(nextDealer);
+            boolean isHost       = requesterId.equals(hostPlayerId);
+            if (!isNextDealer && !isHost) {
+                sendError(requesterId, "It is not your turn to pick the next game");
+                return;
+            }
+            enterDealerChoiceSelection(requesterId);
+            return;
+        }
+
+        if (!requesterId.equals(hostPlayerId)) {
+            sendError(requesterId, "Only the host can start a hand");
+            return;
+        }
+        doStartHand(requesterId);
+    }
+
+    /**
+     * Called by the current dealer in a dealer's-choice room to pick the variant
+     * for the next hand.  Cancels the auto-select timer and starts the hand.
+     */
+    public synchronized void selectVariant(String requesterId, String key) {
+        if (pendingDealerId == null) {
+            sendError(requesterId, "No variant selection in progress");
+            return;
+        }
+        if (!requesterId.equals(pendingDealerId)) {
+            sendError(requesterId, "It is not your turn to pick the game");
+            return;
+        }
+        if (!VariantRegistry.isValid(key)) {
+            sendError(requesterId, "Unknown variant: " + key);
+            return;
+        }
+        cancelDcTimer();
+        applyVariantAndStartHand(key, requesterId);
+    }
+
+    // ── Internal — dealer's-choice helpers ────────────────────────────────────
+
+    /** Enters the "awaiting variant selection" state and starts the DC timer. */
+    private void enterDealerChoiceSelection(String dealerId) {
+        List<Player> active = players.stream()
+                .filter(p -> p.getChips() > 0 && playerToConnId.containsKey(p.getId()))
+                .toList();
+        if (active.size() < 2) {
+            sendError(dealerId, "Need at least 2 players with chips to start a hand");
+            return;
+        }
+
+        pendingDealerId   = dealerId;
+        pendingDealerName = players.stream()
+                .filter(p -> p.getId().equals(dealerId))
+                .map(Player::getName)
+                .findFirst()
+                .orElse("Dealer");
+        dcDeadlineMs = System.currentTimeMillis() + dealerChoiceTimeoutSeconds * 1000L;
+
+        List<OutboundMessage.VariantOption> variants = buildVariantOptions();
+
+        dcTimerId = vertx.setTimer(dealerChoiceTimeoutSeconds * 1000L, _ ->
+                vertx.executeBlocking(() -> {
+                    autoSelectVariant(dealerId);
+                    return null;
+                }, false));
+
+        broadcast(new OutboundMessage.DealerChoiceRequest(
+                dealerId, pendingDealerName, variants, dcDeadlineMs));
+    }
+
+    /** Timer callback — auto-selects Texas Hold'em if dealer hasn't picked yet. */
+    private void autoSelectVariant(String originalDealerId) {
+        synchronized (this) {
+            if (!originalDealerId.equals(pendingDealerId)) return; // already handled
+            dcTimerId = -1L;
+            applyVariantAndStartHand("TEXAS_HOLDEM", originalDealerId);
+        }
+    }
+
+    /** Sets the active variant and immediately starts the hand. */
+    private void applyVariantAndStartHand(String key, String requesterId) {
+        activeVariant    = VariantRegistry.get(key);
+        activeVariantKey = key;
+        pendingDealerId  = null;
+        pendingDealerName = null;
+        dcDeadlineMs     = 0L;
+        doStartHand(requesterId);
+    }
+
+    private void cancelDcTimer() {
+        if (dcTimerId != -1L) {
+            vertx.cancelTimer(dcTimerId);
+            dcTimerId = -1L;
+        }
+    }
+
+    /**
+     * Returns the ID of the player who will hold the dealer button next hand,
+     * or {@code null} if there are no active players.
+     */
+    private String computeNextDealerPlayerId() {
+        List<Player> active = players.stream()
+                .filter(p -> p.getChips() > 0 && playerToConnId.containsKey(p.getId()))
+                .toList();
+        if (active.isEmpty()) return null;
+        if (lastDealerPlayerId == null) return active.get(0).getId();
+        for (int i = 0; i < active.size(); i++) {
+            if (active.get(i).getId().equals(lastDealerPlayerId)) {
+                return active.get((i + 1) % active.size()).getId();
+            }
+        }
+        return active.get(0).getId(); // last dealer no longer active
+    }
+
+    private List<OutboundMessage.VariantOption> buildVariantOptions() {
+        return VariantRegistry.availableKeys().stream()
+                .map(k -> new OutboundMessage.VariantOption(k, VariantRegistry.get(k).name()))
+                .toList();
+    }
+
+    // ── Internal — hand start ─────────────────────────────────────────────────
+
+    /**
+     * The actual hand-start logic shared by normal and dealer's-choice modes.
+     */
+    private void doStartHand(String requesterId) {
         List<Player> active = players.stream()
                 .filter(p -> p.getChips() > 0 && playerToConnId.containsKey(p.getId()))
                 .toList();
@@ -365,7 +541,7 @@ public class GameRoom {
             }
         }
 
-        session = new GameSession(variant, config, active, initialDealerPos);
+        session = new GameSession(activeVariant, config, active, initialDealerPos);
 
         try {
             session.startHand();
@@ -441,14 +617,15 @@ public class GameRoom {
         Set<String> sessionIds = new HashSet<>();
         for (Player p : session.getPlayers()) sessionIds.add(p.getId());
 
+        boolean isPotLimit = activeVariant.bettingStructure() == BettingStructure.POT_LIMIT;
         for (Map.Entry<String, String> entry : playerToConnId.entrySet()) {
             String pid    = entry.getKey();
             String connId = entry.getValue();
             if (sessionIds.contains(pid)) {
                 GameStateView view = session.getStateView(pid);
-                boolean isPotLimit = variant.bettingStructure() == BettingStructure.POT_LIMIT;
                 sendTo(connId, new OutboundMessage.GameState(
-                        GameStateDto.from(view, session.getDealerPosition(), actionDeadlineMs, isPotLimit)));
+                        GameStateDto.from(view, session.getDealerPosition(), actionDeadlineMs,
+                                isPotLimit, activeVariantKey, activeVariant.name())));
             }
         }
     }
@@ -468,11 +645,17 @@ public class GameRoom {
             boolean inSession = session.getPlayers().stream()
                     .anyMatch(p -> p.getId().equals(playerId));
             if (inSession) {
-                boolean isPotLimit = variant.bettingStructure() == BettingStructure.POT_LIMIT;
+                boolean isPotLimit = activeVariant.bettingStructure() == BettingStructure.POT_LIMIT;
                 msgs.add(new OutboundMessage.GameState(
                         GameStateDto.from(session.getStateView(playerId),
-                                session.getDealerPosition(), actionDeadlineMs, isPotLimit)));
+                                session.getDealerPosition(), actionDeadlineMs, isPotLimit,
+                                activeVariantKey, activeVariant.name())));
             }
+        }
+        // Reconnecting player receives the pending DC request so they can still pick
+        if (pendingDealerId != null) {
+            msgs.add(new OutboundMessage.DealerChoiceRequest(
+                    pendingDealerId, pendingDealerName, buildVariantOptions(), dcDeadlineMs));
         }
         return msgs;
     }
@@ -727,30 +910,25 @@ public class GameRoom {
             if (delta > 0) chipDeltas.put(p.getId(), delta);
         }
 
-        // Build hand descriptions using the variant's evaluator (respects Omaha 2+3 rule)
+        // Build hand descriptions from the engine's already-computed resolution.
+        // Re-evaluating here would fail for variants like Star (9 community cards, not 5).
         Map<String, String> hands = new LinkedHashMap<>();
         Map<String, List<com.poker.engine.card.Card>> handCards = new LinkedHashMap<>();
         List<Player> notFolded = session.getPlayers().stream()
                 .filter(p -> !p.isFolded()).toList();
 
-        if (notFolded.size() > 1) {
-            List<com.poker.engine.card.Card> community = session.getCommunityCards();
+        // Build hi-lo winner lists from the session's last resolution
+        GameSession.HandResolution resolution = session.getLastHandResolution();
+
+        if (resolution != null && notFolded.size() > 1) {
             for (Player p : notFolded) {
-                if (!p.getHoleCards().isEmpty() && community.size() == 5) {
-                    try {
-                        HandResult result = variant.evaluateHand(p.getHoleCards(), community);
-                        hands.put(p.getName(), result.rank().name());
-                        handCards.put(p.getName(), result.bestFive());
-                    } catch (Exception e) {
-                        LOG.warnf("Could not evaluate hand for %s: %s",
-                                p.getName(), e.getMessage());
-                    }
+                HandResult hr = resolution.highHands().get(p.getId());
+                if (hr != null) {
+                    hands.put(p.getName(), hr.rank().name());
+                    handCards.put(p.getName(), hr.bestFive());
                 }
             }
         }
-
-        // Build hi-lo winner lists from the session's last resolution
-        GameSession.HandResolution resolution = session.getLastHandResolution();
         List<OutboundMessage.WinnerInfo> highWinners = new ArrayList<>();
         List<OutboundMessage.WinnerInfo> lowWinners  = new ArrayList<>();
         boolean noLowQualified = false;
@@ -825,7 +1003,11 @@ public class GameRoom {
                         !inProgress && p.getChips() < config.startingChips()
                 ))
                 .toList();
-        return new OutboundMessage.Scoreboard(roomName, hostPlayerId, entries);
+        // In dealer's-choice mode, publish who will pick the next game so the
+        // frontend can show the "Next Hand" button to the right player.
+        String nextDealer = (isDealersChoice && !inProgress)
+                ? computeNextDealerPlayerId() : null;
+        return new OutboundMessage.Scoreboard(roomName, hostPlayerId, nextDealer, entries);
     }
 
     private void broadcastScoreboard() {

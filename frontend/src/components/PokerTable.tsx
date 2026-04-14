@@ -1,4 +1,5 @@
-import type { Card, GameState, HandResultMessage } from '../types/game';
+import { useEffect, useRef, useState } from 'react';
+import type { Card, DealerChoiceRequest, GameState, HandResultMessage } from '../types/game';
 import type { ActionType } from '../types/game';
 import type { Settings } from '../hooks/useSettings';
 import ActionPanel from './ActionPanel';
@@ -12,11 +13,16 @@ interface Props {
   gameState: GameState;
   myId: string;
   isHost: boolean;
+  /** In dealer's-choice mode: the player who should see the "Next Hand" button. */
+  nextDealerPlayerId: string | null;
+  /** Non-null when the room is waiting for the dealer to pick a variant. */
+  dealerChoiceRequest: DealerChoiceRequest | null;
   connectedPlayers: string[];
   lastHandResult: HandResultMessage | null;
   settings: Settings;
   onAction: (action: ActionType, amount?: number) => void;
   onStartHand: () => void;
+  onSelectVariant: (variantKey: string) => void;
 }
 
 /**
@@ -69,20 +75,60 @@ function formatCurrentHand(highHand: string | undefined | null, lowHand: string 
   return `${high} · ${lowPart}`;
 }
 
+/** Countdown hook: returns remaining seconds until deadlineMs (or 0). */
+function useCountdown(deadlineMs: number | null): number {
+  const [remaining, setRemaining] = useState(0);
+  useEffect(() => {
+    if (!deadlineMs) { setRemaining(0); return; }
+    const tick = () => {
+      const secs = Math.max(0, Math.ceil((deadlineMs - Date.now()) / 1000));
+      setRemaining(secs);
+    };
+    tick();
+    const id = setInterval(tick, 500);
+    return () => clearInterval(id);
+  }, [deadlineMs]);
+  return remaining;
+}
+
 export default function PokerTable({
   gameState,
   myId,
   isHost,
+  nextDealerPlayerId,
+  dealerChoiceRequest,
   connectedPlayers,
   lastHandResult,
   settings,
   onAction,
   onStartHand,
+  onSelectVariant,
 }: Props) {
   const handInProgress =
     gameState.stage !== 'SHOWDOWN' && gameState.handNumber > 0;
   const waitingToStart = gameState.handNumber === 0;
   const isShowdown = gameState.stage === 'SHOWDOWN';
+
+  // Dealer's-choice mode: who can press "Next Hand"?
+  const isDealersChoiceMode = nextDealerPlayerId !== null || dealerChoiceRequest !== null;
+  const canStartHand = isDealersChoiceMode
+    ? (myId === nextDealerPlayerId || (gameState.handNumber === 0 && isHost))
+    : isHost;
+
+  // DC variant picker countdown
+  const dcCountdown = useCountdown(dealerChoiceRequest?.deadlineMs ?? null);
+  const amDealer = dealerChoiceRequest?.dealerPlayerId === myId;
+
+  // Track selected variant in the picker (default to first option)
+  const [pickedVariant, setPickedVariant] = useState<string>('');
+  const prevDcRef = useRef<DealerChoiceRequest | null>(null);
+  useEffect(() => {
+    if (dealerChoiceRequest && dealerChoiceRequest !== prevDcRef.current) {
+      setPickedVariant(dealerChoiceRequest.variants[0]?.key ?? 'TEXAS_HOLDEM');
+      prevDcRef.current = dealerChoiceRequest;
+    }
+    if (!dealerChoiceRequest) prevDcRef.current = null;
+  }, [dealerChoiceRequest]);
 
   // Find my seat index from the player list
   const myIndex = gameState.players.findIndex(p => p.id === myId);
@@ -134,9 +180,14 @@ export default function PokerTable({
 
         {/* ── Centre: community cards + pot + controls ─────────────────── */}
         <div className="table-centre">
-          {/* Stage label */}
+          {/* Stage label + variant name */}
           {gameState.handNumber > 0 && (
-            <div className="stage-label">{gameState.stage.replace('_', ' ')}</div>
+            <div className="stage-label">
+              {gameState.stage.replace('_', ' ')}
+              {gameState.variantName && (
+                <span className="stage-label__variant"> · {gameState.variantName}</span>
+              )}
+            </div>
           )}
 
           {/* Community cards — grid for Star, linear row for all other variants */}
@@ -158,14 +209,50 @@ export default function PokerTable({
           {/* Pot — always shown once a hand has started */}
           {gameState.handNumber > 0 && <PotDisplay pot={gameState.pot} />}
 
+          {/* Dealer's-choice variant picker (shown while awaiting selection) */}
+          {dealerChoiceRequest && !handInProgress && (
+            <div className="dc-picker">
+              {amDealer ? (
+                <>
+                  <div className="dc-picker__title">
+                    Pick the game ({dcCountdown}s)
+                  </div>
+                  <select
+                    className="dc-picker__select"
+                    value={pickedVariant}
+                    onChange={e => setPickedVariant(e.target.value)}
+                  >
+                    {dealerChoiceRequest.variants.map(v => (
+                      <option key={v.key} value={v.key}>{v.name}</option>
+                    ))}
+                  </select>
+                  <button
+                    className="start-btn"
+                    onClick={() => onSelectVariant(pickedVariant)}
+                  >
+                    Start hand
+                  </button>
+                </>
+              ) : (
+                <div className="waiting-msg">
+                  Waiting for {dealerChoiceRequest.dealerName} to pick a game… ({dcCountdown}s)
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Start hand / winner banner */}
-          {waitingToStart || (!handInProgress && !isShowdown) ? (
-            isHost ? (
+          {!dealerChoiceRequest && (waitingToStart || (!handInProgress && !isShowdown)) ? (
+            canStartHand ? (
               <button className="start-btn" onClick={onStartHand}>
                 Start hand
               </button>
             ) : (
-              <div className="waiting-msg">Waiting for host to start…</div>
+              <div className="waiting-msg">
+                {isDealersChoiceMode
+                  ? `Waiting for ${nextDealerPlayerId ? 'dealer' : 'host'} to start…`
+                  : 'Waiting for host to start…'}
+              </div>
             )
           ) : null}
 
@@ -246,9 +333,9 @@ export default function PokerTable({
                   )}
                 </>
               )}
-              {isHost && (
+              {canStartHand && (
                 <button className="start-btn start-btn--next" onClick={onStartHand}>
-                  Next hand
+                  {isDealersChoiceMode ? 'Pick next game' : 'Next hand'}
                 </button>
               )}
             </div>

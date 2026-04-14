@@ -74,18 +74,32 @@ public class RoomManager {
      * Creates a new room with the specified variant.
      *
      * @param config      game configuration (blinds, chips, timer)
-     * @param variantKey  variant identifier from {@link VariantRegistry}
-     *                    (e.g. "TEXAS_HOLDEM", "OMAHA_HILO")
+     * @param variantKey  variant identifier from {@link VariantRegistry}, or
+     *                    {@code "DEALERS_CHOICE"} for dealer's-choice mode
      * @param hostPlayerId the creating player's ID
      * @param roomName    optional display name; falls back to the room ID
      * @return the newly created room's ID
      */
     public String createRoom(GameConfig config, String variantKey,
                              String hostPlayerId, String roomName) {
+        return createRoom(config, variantKey, hostPlayerId, roomName, false, 30);
+    }
+
+    /**
+     * Creates a new room, optionally in dealer's-choice mode.
+     *
+     * @param isDealersChoice          {@code true} to enable dealer's-choice mode
+     * @param dealerChoiceTimeoutSecs  seconds before Texas Hold'em auto-starts
+     */
+    public String createRoom(GameConfig config, String variantKey,
+                             String hostPlayerId, String roomName,
+                             boolean isDealersChoice, int dealerChoiceTimeoutSecs) {
         String effectiveVariant = (variantKey == null || variantKey.isBlank())
                 ? "TEXAS_HOLDEM" : variantKey.trim().toUpperCase();
 
-        GameVariant variant = resolveVariant(effectiveVariant);
+        // In DC mode the stored key is "DEALERS_CHOICE"; the actual initial variant is TEXAS_HOLDEM
+        String resolveKey = isDealersChoice ? "TEXAS_HOLDEM" : effectiveVariant;
+        GameVariant variant = resolveVariant(resolveKey);
 
         String roomId        = generateRoomId();
         String effectiveName = (roomName == null || roomName.isBlank()) ? roomId : roomName.strip();
@@ -108,10 +122,12 @@ public class RoomManager {
 
         GameRoom room = new GameRoom(roomId, effectiveName, config, variant, effectiveVariant,
                 hostPlayerId, objectMapper, openConnections, vertx,
-                persistenceService, gameRecordId, roomStateService);
+                persistenceService, gameRecordId, roomStateService,
+                isDealersChoice, dealerChoiceTimeoutSecs);
         rooms.put(roomId, room);
-        LOG.infof("Room %s ('%s') [%s] created by %s",
-                roomId, effectiveName, effectiveVariant, hostPlayerId);
+        LOG.infof("Room %s ('%s') [%s%s] created by %s",
+                roomId, effectiveName, effectiveVariant,
+                isDealersChoice ? " (DC)" : "", hostPlayerId);
         return roomId;
     }
 

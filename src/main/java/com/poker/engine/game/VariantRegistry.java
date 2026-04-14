@@ -1,5 +1,6 @@
 package com.poker.engine.game;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,7 +39,7 @@ public final class VariantRegistry {
         m.put("OMAHA_5_HILO",  new OmahaVariant(5, true));
         m.put("OMAHA_6_HILO",  new OmahaVariant(6, true));
         m.put("STAR",          new StarVariant(4));
-        VARIANTS = Map.copyOf(m);
+        VARIANTS = Collections.unmodifiableMap(m);
     }
 
     private VariantRegistry() {}

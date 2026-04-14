@@ -13,24 +13,26 @@ import java.util.Map;
  * serialised JSON so the browser can distinguish message variants.
  *
  * <pre>
- * { "type": "GAME_STATE",   "state":  { … } }
- * { "type": "ERROR",        "message": "Not your turn" }
- * { "type": "HAND_RESULT",  "winners": […], "hands": {…}, "pot": 150 }
- * { "type": "PLAYER_JOINED","playerName": "Bob", "seatNumber": 2 }
- * { "type": "PLAYER_LEFT",  "playerName": "Bob" }
- * { "type": "SCOREBOARD",   "roomName": "…", "entries": […] }
+ * { "type": "GAME_STATE",          "state":  { … } }
+ * { "type": "ERROR",               "message": "Not your turn" }
+ * { "type": "HAND_RESULT",         "winners": […], "hands": {…}, "pot": 150 }
+ * { "type": "PLAYER_JOINED",       "playerName": "Bob", "seatNumber": 2 }
+ * { "type": "PLAYER_LEFT",         "playerName": "Bob" }
+ * { "type": "SCOREBOARD",          "roomName": "…", "entries": […] }
+ * { "type": "DEALER_CHOICE_REQUEST","dealerPlayerId": "…", "variants": […] }
  * </pre>
  */
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type",
         include = JsonTypeInfo.As.PROPERTY)
 @JsonSubTypes({
-        @JsonSubTypes.Type(value = OutboundMessage.GameState.class,    name = "GAME_STATE"),
-        @JsonSubTypes.Type(value = OutboundMessage.Error.class,        name = "ERROR"),
-        @JsonSubTypes.Type(value = OutboundMessage.HandResult.class,   name = "HAND_RESULT"),
-        @JsonSubTypes.Type(value = OutboundMessage.PlayerJoined.class, name = "PLAYER_JOINED"),
-        @JsonSubTypes.Type(value = OutboundMessage.PlayerLeft.class,   name = "PLAYER_LEFT"),
-        @JsonSubTypes.Type(value = OutboundMessage.Scoreboard.class,   name = "SCOREBOARD"),
-        @JsonSubTypes.Type(value = OutboundMessage.ChatMessage.class,  name = "CHAT_MESSAGE"),
+        @JsonSubTypes.Type(value = OutboundMessage.GameState.class,          name = "GAME_STATE"),
+        @JsonSubTypes.Type(value = OutboundMessage.Error.class,              name = "ERROR"),
+        @JsonSubTypes.Type(value = OutboundMessage.HandResult.class,         name = "HAND_RESULT"),
+        @JsonSubTypes.Type(value = OutboundMessage.PlayerJoined.class,       name = "PLAYER_JOINED"),
+        @JsonSubTypes.Type(value = OutboundMessage.PlayerLeft.class,         name = "PLAYER_LEFT"),
+        @JsonSubTypes.Type(value = OutboundMessage.Scoreboard.class,         name = "SCOREBOARD"),
+        @JsonSubTypes.Type(value = OutboundMessage.ChatMessage.class,        name = "CHAT_MESSAGE"),
+        @JsonSubTypes.Type(value = OutboundMessage.DealerChoiceRequest.class,name = "DEALER_CHOICE_REQUEST"),
 })
 public sealed interface OutboundMessage
         permits OutboundMessage.GameState,
@@ -39,7 +41,8 @@ public sealed interface OutboundMessage
                 OutboundMessage.PlayerJoined,
                 OutboundMessage.PlayerLeft,
                 OutboundMessage.Scoreboard,
-                OutboundMessage.ChatMessage {
+                OutboundMessage.ChatMessage,
+                OutboundMessage.DealerChoiceRequest {
 
     /** Full game state personalised for one player. */
     record GameState(GameStateDto state) implements OutboundMessage {}
@@ -116,11 +119,15 @@ public sealed interface OutboundMessage
     /**
      * Broadcast whenever the scoreboard changes — player join/leave, hand end, rebuy.
      *
-     * @param roomName     human-readable room name (may equal roomId if none was set)
-     * @param hostPlayerId UUID of the player who currently holds the host role
-     * @param entries      one entry per player who has ever joined the room
+     * @param roomName           human-readable room name (may equal roomId if none was set)
+     * @param hostPlayerId       UUID of the player who currently holds the host role
+     * @param nextDealerPlayerId in dealer's-choice mode: UUID of the player who will
+     *                           pick the next game; {@code null} in normal mode or when
+     *                           a hand is in progress
+     * @param entries            one entry per player who has ever joined the room
      */
-    record Scoreboard(String roomName, String hostPlayerId, List<ScoreEntry> entries)
+    record Scoreboard(String roomName, String hostPlayerId, String nextDealerPlayerId,
+                      List<ScoreEntry> entries)
             implements OutboundMessage {}
 
     /**
@@ -132,4 +139,30 @@ public sealed interface OutboundMessage
      */
     record ChatMessage(String playerName, String text, long timestamp)
             implements OutboundMessage {}
+
+    /**
+     * Broadcast when a dealer's-choice room enters variant-selection state.
+     * The dealer (identified by {@code dealerPlayerId}) must send a
+     * {@code SELECT_VARIANT} message within {@code deadlineMs} epoch-ms,
+     * otherwise the server auto-selects Texas Hold'em.
+     *
+     * @param dealerPlayerId UUID of the player picking the variant
+     * @param dealerName     display name of that player
+     * @param variants       selectable variants for this room
+     * @param deadlineMs     epoch-ms when the auto-select timer fires
+     */
+    record DealerChoiceRequest(
+            String dealerPlayerId,
+            String dealerName,
+            List<VariantOption> variants,
+            long deadlineMs
+    ) implements OutboundMessage {}
+
+    /**
+     * A selectable game variant in a dealer's-choice room.
+     *
+     * @param key  stable variant identifier (e.g. "TEXAS_HOLDEM")
+     * @param name human-readable name (e.g. "Texas Hold'em")
+     */
+    record VariantOption(String key, String name) {}
 }

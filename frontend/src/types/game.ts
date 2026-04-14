@@ -40,6 +40,8 @@ export interface GameState {
   myCurrentLowHand?: string;  // Hi-Lo games only; null/absent when no qualifying low
   potLimit?: boolean;         // true when the variant uses pot-limit betting
   starBoard?: (Card | null)[][] | null; // 3×3 grid for Star variant; null for other variants
+  variantKey?: string;        // e.g. "TEXAS_HOLDEM", "STAR" — changes each hand in DC mode
+  variantName?: string;       // human-readable name for display
 }
 
 export interface ScoreEntry {
@@ -51,6 +53,20 @@ export interface ScoreEntry {
   canRebuy: boolean;
 }
 
+// ── Dealer's-choice types ─────────────────────────────────────────────────────
+
+export interface DealerChoiceVariantOption {
+  key: string;
+  name: string;
+}
+
+export interface DealerChoiceRequest {
+  dealerPlayerId: string;
+  dealerName: string;
+  variants: DealerChoiceVariantOption[];
+  deadlineMs: number;
+}
+
 // ── Wire protocol ─────────────────────────────────────────────────────────────
 
 export type InboundMessage =
@@ -59,7 +75,8 @@ export type InboundMessage =
   | { type: 'START_HAND' }
   | { type: 'REBUY' }
   | { type: 'ASSIGN_HOST'; targetPlayerId: string }
-  | { type: 'CHAT'; text: string };
+  | { type: 'CHAT'; text: string }
+  | { type: 'SELECT_VARIANT'; variantKey: string };
 
 export interface WinnerInfo {
   playerName: string;
@@ -89,8 +106,9 @@ export type OutboundMessage =
   | ({ type: 'HAND_RESULT' } & HandResultMessage)
   | { type: 'PLAYER_JOINED'; playerName: string; seatNumber: number }
   | { type: 'PLAYER_LEFT'; playerName: string }
-  | { type: 'SCOREBOARD'; roomName: string; hostPlayerId: string; entries: ScoreEntry[] }
-  | ({ type: 'CHAT_MESSAGE' } & ChatMessage);
+  | { type: 'SCOREBOARD'; roomName: string; hostPlayerId: string; nextDealerPlayerId: string | null; entries: ScoreEntry[] }
+  | ({ type: 'CHAT_MESSAGE' } & ChatMessage)
+  | ({ type: 'DEALER_CHOICE_REQUEST' } & DealerChoiceRequest);
 
 // ── Lobby types ───────────────────────────────────────────────────────────────
 
@@ -131,12 +149,13 @@ export interface VariantInfo {
 }
 
 export const VARIANTS: VariantInfo[] = [
-  { key: 'TEXAS_HOLDEM',  label: "Texas Hold'em",  bettingStructure: 'No-limit'  },
-  { key: 'OMAHA',         label: 'Omaha',           bettingStructure: 'Pot-limit' },
-  { key: 'OMAHA_5',       label: 'Omaha 5',         bettingStructure: 'Pot-limit' },
-  { key: 'OMAHA_6',       label: 'Omaha 6',         bettingStructure: 'Pot-limit' },
-  { key: 'OMAHA_HILO',    label: 'Omaha Hi-Lo',     bettingStructure: 'Pot-limit' },
-  { key: 'OMAHA_5_HILO',  label: 'Omaha 5 Hi-Lo',   bettingStructure: 'Pot-limit' },
-  { key: 'OMAHA_6_HILO',  label: 'Omaha 6 Hi-Lo',   bettingStructure: 'Pot-limit' },
-  { key: 'STAR',          label: 'Star',             bettingStructure: 'Pot-limit' },
+  { key: 'TEXAS_HOLDEM',   label: "Texas Hold'em",   bettingStructure: 'No-limit'  },
+  { key: 'OMAHA',          label: 'Omaha',            bettingStructure: 'Pot-limit' },
+  { key: 'OMAHA_5',        label: 'Omaha 5',          bettingStructure: 'Pot-limit' },
+  { key: 'OMAHA_6',        label: 'Omaha 6',          bettingStructure: 'Pot-limit' },
+  { key: 'OMAHA_HILO',     label: 'Omaha Hi-Lo',      bettingStructure: 'Pot-limit' },
+  { key: 'OMAHA_5_HILO',   label: 'Omaha 5 Hi-Lo',    bettingStructure: 'Pot-limit' },
+  { key: 'OMAHA_6_HILO',   label: 'Omaha 6 Hi-Lo',    bettingStructure: 'Pot-limit' },
+  { key: 'STAR',           label: 'Star',              bettingStructure: 'Pot-limit' },
+  { key: 'DEALERS_CHOICE', label: "Dealer's Choice",   bettingStructure: 'No-limit'  },
 ];

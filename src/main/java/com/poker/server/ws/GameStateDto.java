@@ -39,10 +39,15 @@ public record GameStateDto(
         String myCurrentHighHand,
         String myCurrentLowHand,
         boolean potLimit,
-        List<List<Card>> starBoard
+        List<List<Card>> starBoard,
+        /** Stable variant key for the current hand (e.g. "TEXAS_HOLDEM", "STAR"). */
+        String variantKey,
+        /** Human-readable variant name (e.g. "Texas Hold'em", "Star"). */
+        String variantName
 ) {
     public static GameStateDto from(GameStateView view, int dealerSeatIndex,
-                                    long actionDeadlineMs, boolean potLimit) {
+                                    long actionDeadlineMs, boolean potLimit,
+                                    String variantKey, String variantName) {
         List<PlayerView> pvs = view.players();
         List<PlayerViewDto> playerDtos = new java.util.ArrayList<>(pvs.size());
         for (int i = 0; i < pvs.size(); i++) {
@@ -90,7 +95,9 @@ public record GameStateDto(
                 view.myCurrentHighHand(),
                 view.myCurrentLowHand(),
                 potLimit,
-                view.starBoard()
+                view.starBoard(),
+                variantKey,
+                variantName
         );
     }
 

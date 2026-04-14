@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ActionType, ChatMessage, GameState, HandResultMessage, InboundMessage, OutboundMessage, ScoreEntry } from '../types/game';
+import type { ActionType, ChatMessage, DealerChoiceRequest, GameState, HandResultMessage, InboundMessage, OutboundMessage, ScoreEntry } from '../types/game';
 
 const RECONNECT_DELAY_MS = 3000;
 
@@ -9,6 +9,8 @@ interface UseWebSocketResult {
   scoreboard: ScoreEntry[];
   roomName: string;
   hostPlayerId: string | null;
+  nextDealerPlayerId: string | null;
+  dealerChoiceRequest: DealerChoiceRequest | null;
   connected: boolean;
   error: string | null;
   lastHandResult: HandResultMessage | null;
@@ -18,6 +20,7 @@ interface UseWebSocketResult {
   sendRebuy: () => void;
   assignHost: (targetPlayerId: string) => void;
   sendChat: (text: string) => void;
+  selectVariant: (variantKey: string) => void;
 }
 
 /**
@@ -32,6 +35,8 @@ export function useWebSocket(roomId: string): UseWebSocketResult {
   const [scoreboard, setScoreboard] = useState<ScoreEntry[]>([]);
   const [roomName, setRoomName] = useState<string>(roomId);
   const [hostPlayerId, setHostPlayerId] = useState<string | null>(null);
+  const [nextDealerPlayerId, setNextDealerPlayerId] = useState<string | null>(null);
+  const [dealerChoiceRequest, setDealerChoiceRequest] = useState<DealerChoiceRequest | null>(null);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastHandResult, setLastHandResult] = useState<HandResultMessage | null>(null);
@@ -72,6 +77,10 @@ export function useWebSocket(roomId: string): UseWebSocketResult {
           if (msg.state.stage !== 'SHOWDOWN' && msg.state.handNumber > 0) {
             setLastHandResult(null);
           }
+          // Clear the DC request once a hand is in progress
+          if (msg.state.stage !== 'SHOWDOWN' && msg.state.handNumber > 0) {
+            setDealerChoiceRequest(null);
+          }
           break;
         case 'ERROR':
           setError(msg.message);
@@ -100,9 +109,18 @@ export function useWebSocket(roomId: string): UseWebSocketResult {
           setScoreboard(msg.entries);
           setRoomName(msg.roomName);
           setHostPlayerId(msg.hostPlayerId);
+          setNextDealerPlayerId(msg.nextDealerPlayerId ?? null);
           break;
         case 'CHAT_MESSAGE':
           setChatMessages(prev => [...prev, { playerName: msg.playerName, text: msg.text, timestamp: msg.timestamp }]);
+          break;
+        case 'DEALER_CHOICE_REQUEST':
+          setDealerChoiceRequest({
+            dealerPlayerId: msg.dealerPlayerId,
+            dealerName: msg.dealerName,
+            variants: msg.variants,
+            deadlineMs: msg.deadlineMs,
+          });
           break;
       }
     };
@@ -160,10 +178,15 @@ export function useWebSocket(roomId: string): UseWebSocketResult {
     (text: string) => send({ type: 'CHAT', text }),
     [send],
   );
+  const selectVariant = useCallback(
+    (variantKey: string) => send({ type: 'SELECT_VARIANT', variantKey }),
+    [send],
+  );
 
   return {
     gameState, connectedPlayers, scoreboard, roomName, hostPlayerId,
+    nextDealerPlayerId, dealerChoiceRequest,
     connected, error, lastHandResult, chatMessages,
-    sendAction, startHand, sendRebuy, assignHost, sendChat,
+    sendAction, startHand, sendRebuy, assignHost, sendChat, selectVariant,
   };
 }
