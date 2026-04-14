@@ -14,12 +14,14 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
  * { "type": "START_HAND" }
  * { "type": "REBUY" }
  * { "type": "ASSIGN_HOST", "targetPlayerId": "uuid…" }
+ * { "type": "CHAT",        "text": "Nice hand!" }
  * </pre>
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record InboundMessage(
-        String type,           // "ACTION" | "START_HAND" | "REBUY" | "ASSIGN_HOST"
+        String type,           // "ACTION" | "START_HAND" | "REBUY" | "ASSIGN_HOST" | "CHAT"
         String action,         // "FOLD" | "CHECK" | "CALL" | "RAISE" | "ALL_IN"
         Integer amount,        // raise amount (total bet level), present only for RAISE
-        String targetPlayerId  // target player UUID, present only for ASSIGN_HOST
+        String targetPlayerId, // target player UUID, present only for ASSIGN_HOST
+        String text            // chat message text, present only for CHAT
 ) {}

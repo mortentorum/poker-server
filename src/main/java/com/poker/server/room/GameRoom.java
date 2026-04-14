@@ -70,6 +70,10 @@ public class GameRoom {
     /** Active game session — null until the first hand starts. */
     private GameSession session;
 
+    /** In-memory chat history — kept across reconnects, capped at MAX_CHAT_HISTORY. */
+    private static final int MAX_CHAT_HISTORY = 100;
+    private final Deque<OutboundMessage.ChatMessage> chatHistory = new ArrayDeque<>();
+
     /** ID of the dealer from the last completed hand, to preserve rotation across sessions. */
     private String lastDealerPlayerId = null;
 
@@ -409,6 +413,25 @@ public class GameRoom {
     }
 
     /**
+     * Broadcasts a chat message from the given player to the whole room and
+     * stores it in the in-memory history.
+     */
+    public synchronized void handleChat(String playerId, String text) {
+        if (text == null || text.isBlank()) return;
+        String trimmed = text.strip();
+        if (trimmed.length() > 300) trimmed = trimmed.substring(0, 300);
+        String name = players.stream()
+                .filter(p -> p.getId().equals(playerId))
+                .findFirst()
+                .map(Player::getName)
+                .orElse("?");
+        var msg = new OutboundMessage.ChatMessage(name, trimmed, System.currentTimeMillis());
+        chatHistory.addLast(msg);
+        if (chatHistory.size() > MAX_CHAT_HISTORY) chatHistory.removeFirst();
+        broadcast(msg);
+    }
+
+    /**
      * Sends the personalised current game state to every connected player who
      * is part of the active session.
      */
@@ -440,6 +463,7 @@ public class GameRoom {
             msgs.add(new OutboundMessage.PlayerJoined(players.get(i).getName(), i));
         }
         msgs.add(buildScoreboardMessage());
+        msgs.addAll(chatHistory);
         if (session != null) {
             boolean inSession = session.getPlayers().stream()
                     .anyMatch(p -> p.getId().equals(playerId));

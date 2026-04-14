@@ -11,8 +11,16 @@
   border: 8px solid #5c3a1e;
   border-radius: 160px;
   margin: 20px;
-  min-height: 500px;
+  min-height: 340px;
   overflow: hidden;
+}
+
+@media (max-width: 768px) {
+  .table-felt {
+    margin: 10px;
+    border-width: 5px;
+    border-radius: 100px;
+  }
 }
 
 /* ── Seat anchors ──────────────────────────────────────────────────────────── */

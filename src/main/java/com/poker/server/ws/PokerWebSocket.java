@@ -158,6 +158,10 @@ public class PokerWebSocket {
                 if (msg.targetPlayerId() == null) { sendErrorSync("ASSIGN_HOST requires targetPlayerId"); return; }
                 room.assignHost(pid, msg.targetPlayerId());
             }
+            case "CHAT" -> {
+                if (msg.text() == null || msg.text().isBlank()) { sendErrorSync("CHAT requires text"); return; }
+                room.handleChat(pid, msg.text());
+            }
             default -> sendErrorSync("Unknown message type: " + msg.type());
         }
     }

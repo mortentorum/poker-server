@@ -52,11 +52,12 @@ export default function PlayerSeat({
     if (player.folded) return null;
 
     if (isMe && player.holeCards.length > 0) {
-      // Show own cards face-up
+      // Show own cards face-up (small, in the seat; large display is below the table)
+      const fan = player.holeCards.length >= 4;
       return (
-        <div className="player-seat__cards">
+        <div className={`player-seat__cards ${fan ? 'player-seat__cards--fan' : ''}`}>
           {player.holeCards.map((c, i) => (
-            <CardDisplay key={i} card={c} faceDown={false} fourColor={fourColor} />
+            <CardDisplay key={i} card={c} faceDown={false} fourColor={fourColor} scale={0.65} />
           ))}
         </div>
       );
@@ -64,21 +65,23 @@ export default function PlayerSeat({
 
     if (!isMe && player.holeCards.length > 0) {
       // Showdown: reveal opponent cards
+      const fan = player.holeCards.length >= 4;
       return (
-        <div className="player-seat__cards">
+        <div className={`player-seat__cards ${fan ? 'player-seat__cards--fan' : ''}`}>
           {player.holeCards.map((c, i) => (
-            <CardDisplay key={i} card={c} faceDown={false} fourColor={fourColor} />
+            <CardDisplay key={i} card={c} faceDown={false} fourColor={fourColor} scale={0.65} />
           ))}
         </div>
       );
     }
 
     if (!isMe && player.cardCount > 0) {
-      // Opponent cards hidden — show backs
+      // Opponent cards hidden — show backs, fanned when 4+
+      const fan = player.cardCount >= 4;
       return (
-        <div className="player-seat__cards">
+        <div className={`player-seat__cards ${fan ? 'player-seat__cards--fan' : ''}`}>
           {Array.from({ length: player.cardCount }).map((_, i) => (
-            <CardDisplay key={i} faceDown />
+            <CardDisplay key={i} faceDown scale={0.65} />
           ))}
         </div>
       );

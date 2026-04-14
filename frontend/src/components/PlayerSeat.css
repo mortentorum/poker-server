@@ -108,7 +108,16 @@
 
 .player-seat__cards {
   display: flex;
-  gap: 4px;
+  gap: 3px;
+}
+
+/* Fan/overlap layout for 4+ cards (Omaha variants) */
+.player-seat__cards--fan {
+  gap: 0;
+}
+
+.player-seat__cards--fan > * + * {
+  margin-left: -14px;
 }
 
 .player-seat__badge {

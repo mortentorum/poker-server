@@ -30,6 +30,7 @@ import java.util.Map;
         @JsonSubTypes.Type(value = OutboundMessage.PlayerJoined.class, name = "PLAYER_JOINED"),
         @JsonSubTypes.Type(value = OutboundMessage.PlayerLeft.class,   name = "PLAYER_LEFT"),
         @JsonSubTypes.Type(value = OutboundMessage.Scoreboard.class,   name = "SCOREBOARD"),
+        @JsonSubTypes.Type(value = OutboundMessage.ChatMessage.class,  name = "CHAT_MESSAGE"),
 })
 public sealed interface OutboundMessage
         permits OutboundMessage.GameState,
@@ -37,7 +38,8 @@ public sealed interface OutboundMessage
                 OutboundMessage.HandResult,
                 OutboundMessage.PlayerJoined,
                 OutboundMessage.PlayerLeft,
-                OutboundMessage.Scoreboard {
+                OutboundMessage.Scoreboard,
+                OutboundMessage.ChatMessage {
 
     /** Full game state personalised for one player. */
     record GameState(GameStateDto state) implements OutboundMessage {}
@@ -119,5 +121,15 @@ public sealed interface OutboundMessage
      * @param entries      one entry per player who has ever joined the room
      */
     record Scoreboard(String roomName, String hostPlayerId, List<ScoreEntry> entries)
+            implements OutboundMessage {}
+
+    /**
+     * A chat message broadcast to all players in the room.
+     *
+     * @param playerName display name of the sender
+     * @param text       message body (trimmed, max 300 chars)
+     * @param timestamp  epoch milliseconds when the message was received
+     */
+    record ChatMessage(String playerName, String text, long timestamp)
             implements OutboundMessage {}
 }

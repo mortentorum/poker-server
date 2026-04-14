@@ -4,6 +4,7 @@ export interface Settings {
   fourColorDeck: boolean;
   showCurrentHand: boolean;
   cardScale: number;
+  mobileLayout: 'auto' | 'desktop' | 'mobile';
 }
 
 const STORAGE_KEY = 'poker_settings';
@@ -17,12 +18,13 @@ function loadSettings(): Settings {
         fourColorDeck:   parsed.fourColorDeck   ?? false,
         showCurrentHand: parsed.showCurrentHand ?? true,
         cardScale:       parsed.cardScale        ?? 1.0,
+        mobileLayout:    parsed.mobileLayout     ?? 'auto',
       };
     }
   } catch {
     // ignore
   }
-  return { fourColorDeck: false, showCurrentHand: true, cardScale: 1.0 };
+  return { fourColorDeck: false, showCurrentHand: true, cardScale: 1.0, mobileLayout: 'auto' };
 }
 
 function saveSettings(s: Settings): void {

@@ -58,7 +58,8 @@ export type InboundMessage =
   | { type: 'ACTION'; action: 'RAISE'; amount: number }
   | { type: 'START_HAND' }
   | { type: 'REBUY' }
-  | { type: 'ASSIGN_HOST'; targetPlayerId: string };
+  | { type: 'ASSIGN_HOST'; targetPlayerId: string }
+  | { type: 'CHAT'; text: string };
 
 export interface WinnerInfo {
   playerName: string;
@@ -76,13 +77,20 @@ export interface HandResultMessage {
   handCards?: Record<string, Card[]>; // best-five cards per player name
 }
 
+export interface ChatMessage {
+  playerName: string;
+  text: string;
+  timestamp: number; // epoch ms
+}
+
 export type OutboundMessage =
   | { type: 'GAME_STATE'; state: GameState }
   | { type: 'ERROR'; message: string }
   | ({ type: 'HAND_RESULT' } & HandResultMessage)
   | { type: 'PLAYER_JOINED'; playerName: string; seatNumber: number }
   | { type: 'PLAYER_LEFT'; playerName: string }
-  | { type: 'SCOREBOARD'; roomName: string; hostPlayerId: string; entries: ScoreEntry[] };
+  | { type: 'SCOREBOARD'; roomName: string; hostPlayerId: string; entries: ScoreEntry[] }
+  | ({ type: 'CHAT_MESSAGE' } & ChatMessage);
 
 // ── Lobby types ───────────────────────────────────────────────────────────────
 

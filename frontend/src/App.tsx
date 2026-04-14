@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import LoginPage from './components/LoginPage';
 import RegisterPage from './components/RegisterPage';
@@ -6,6 +6,7 @@ import Lobby from './components/Lobby';
 import NavBar from './components/NavBar';
 import PokerTable from './components/PokerTable';
 import Scoreboard from './components/Scoreboard';
+import Chat from './components/Chat';
 import AdminPanel from './components/AdminPanel';
 import { useWebSocket } from './hooks/useWebSocket';
 import { useSettings } from './hooks/useSettings';
@@ -184,13 +185,30 @@ interface GameScreenProps {
   onLeave: () => void;
 }
 
+/** Detect whether we should use the mobile layout based on settings + window width. */
+function useIsMobile(mobileLayout: 'auto' | 'desktop' | 'mobile'): boolean {
+  const [windowWidth, setWindowWidth] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const handler = () => setWindowWidth(window.innerWidth);
+    window.addEventListener('resize', handler);
+    return () => window.removeEventListener('resize', handler);
+  }, []);
+  if (mobileLayout === 'mobile')  return true;
+  if (mobileLayout === 'desktop') return false;
+  return windowWidth <= 768;
+}
+
 function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
   const { player } = useAuth();
   const myId       = player?.id ?? '';
   const myName     = player?.displayName ?? '';
 
   const { settings, update: updateSettings } = useSettings();
-  const [showSettings, setShowSettings] = useState(false);
+  const isMobile = useIsMobile(settings.mobileLayout);
+
+  const [showSettings,   setShowSettings]   = useState(false);
+  const [showScoreboard, setShowScoreboard] = useState(true);
+  const [showChat,       setShowChat]       = useState(false);
 
   const {
     gameState,
@@ -201,23 +219,40 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
     connected,
     error,
     lastHandResult,
+    chatMessages,
     sendAction,
     startHand,
     sendRebuy,
     assignHost,
+    sendChat,
   } = useWebSocket(roomId);
+
+  // Track unread chat count when chat is hidden
+  const prevChatLen = useRef(chatMessages.length);
+  const [unreadChat, setUnreadChat] = useState(0);
+
+  useEffect(() => {
+    if (chatMessages.length > prevChatLen.current && !showChat) {
+      setUnreadChat(u => u + (chatMessages.length - prevChatLen.current));
+    }
+    prevChatLen.current = chatMessages.length;
+  }, [chatMessages.length, showChat]);
+
+  // Clear unread count when chat is opened
+  useEffect(() => {
+    if (showChat) setUnreadChat(0);
+  }, [showChat]);
 
   const displayName    = roomName !== roomId ? roomName : initialRoomName;
   const handInProgress = gameState !== null &&
     gameState.stage !== 'SHOWDOWN' &&
     gameState.handNumber > 0;
 
-  // isHost is dynamic — derived from the server-authoritative hostPlayerId
   const isHost    = hostPlayerId === myId;
   const hostName  = scoreboard.find(e => e.playerId === hostPlayerId)?.name ?? null;
 
   return (
-    <div className="game-screen">
+    <div className={`game-screen ${isMobile ? 'game-screen--mobile' : ''}`}>
       {/* ── Header ──────────────────────────────────────────────────────── */}
       <header className="game-header">
         <div className="game-header__room">
@@ -228,9 +263,30 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
         </div>
         <div className="game-header__status">
           <span className={`conn-dot ${connected ? 'conn-dot--on' : 'conn-dot--off'}`} />
-          {connected ? 'Connected' : 'Reconnecting…'}
+          {!isMobile && (connected ? 'Connected' : 'Reconnecting…')}
         </div>
         <div className="game-header__actions">
+          {/* Scoreboard toggle */}
+          <button
+            className={`game-header__panel-btn ${showScoreboard ? 'game-header__panel-btn--active' : ''}`}
+            onClick={() => setShowScoreboard(s => !s)}
+            title="Scoreboard"
+            aria-label="Toggle scoreboard"
+          >
+            ⬜
+          </button>
+          {/* Chat toggle with unread badge */}
+          <button
+            className={`game-header__panel-btn ${showChat ? 'game-header__panel-btn--active' : ''}`}
+            onClick={() => setShowChat(s => !s)}
+            title="Chat"
+            aria-label="Toggle chat"
+          >
+            💬
+            {unreadChat > 0 && (
+              <span className="game-header__badge">{unreadChat > 9 ? '9+' : unreadChat}</span>
+            )}
+          </button>
           <button
             className={`game-header__settings-btn ${showSettings ? 'game-header__settings-btn--active' : ''}`}
             onClick={() => setShowSettings(s => !s)}
@@ -279,6 +335,18 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
               {Math.round((settings.cardScale ?? 1.0) * 100)}%
             </span>
           </label>
+          <label className="settings-panel__item">
+            Display mode
+            <select
+              className="settings-panel__select"
+              value={settings.mobileLayout}
+              onChange={e => updateSettings({ mobileLayout: e.target.value as 'auto' | 'desktop' | 'mobile' })}
+            >
+              <option value="auto">Auto-detect</option>
+              <option value="desktop">Desktop</option>
+              <option value="mobile">Mobile</option>
+            </select>
+          </label>
         </div>
       )}
 
@@ -295,7 +363,7 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
         </div>
       )}
 
-      {/* ── Main area + right sidebar ────────────────────────────────────── */}
+      {/* ── Main area ────────────────────────────────────────────────────── */}
       <div className="game-area">
         <div className="game-area__main">
           {!handInProgress && gameState === null && (
@@ -323,16 +391,92 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
           )}
         </div>
 
-        <div className="game-area__sidebar">
-          <Scoreboard
-            entries={scoreboard}
-            myId={myId}
-            hostPlayerId={hostPlayerId}
-            isHost={isHost}
-            onRebuy={sendRebuy}
-            onAssignHost={assignHost}
-          />
-        </div>
+        {/* ── Sidebar (desktop: permanent panels; mobile: overlay) ─────── */}
+        {(showScoreboard || showChat) && (
+          <div className={`game-area__sidebar ${isMobile ? 'game-area__sidebar--overlay' : ''}`}>
+            {isMobile && (
+              <button
+                className="sidebar-close-btn"
+                onClick={() => { setShowScoreboard(false); setShowChat(false); }}
+                aria-label="Close panel"
+              >
+                ✕
+              </button>
+            )}
+
+            {/* Scoreboard section */}
+            {showScoreboard && (
+              <div className="sidebar-section">
+                {!isMobile && (
+                  <div
+                    className="sidebar-section__header"
+                    onClick={() => setShowScoreboard(false)}
+                    title="Hide scoreboard"
+                  >
+                    <span>Scoreboard</span>
+                    <span className="sidebar-section__toggle">▲</span>
+                  </div>
+                )}
+                <Scoreboard
+                  entries={scoreboard}
+                  myId={myId}
+                  hostPlayerId={hostPlayerId}
+                  isHost={isHost}
+                  onRebuy={sendRebuy}
+                  onAssignHost={assignHost}
+                />
+              </div>
+            )}
+
+            {/* Chat section */}
+            {showChat && (
+              <div className="sidebar-section sidebar-section--chat">
+                {!isMobile && (
+                  <div
+                    className="sidebar-section__header"
+                    onClick={() => setShowChat(false)}
+                    title="Hide chat"
+                  >
+                    <span>Chat</span>
+                    <span className="sidebar-section__toggle">▲</span>
+                  </div>
+                )}
+                <Chat
+                  messages={chatMessages}
+                  myName={myName}
+                  onSend={sendChat}
+                />
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Desktop: collapsed section stubs when panels are hidden */}
+        {!isMobile && (!showScoreboard || !showChat) && (
+          <div className="game-area__sidebar-stubs">
+            {!showScoreboard && (
+              <button
+                className="sidebar-stub"
+                onClick={() => setShowScoreboard(true)}
+                title="Show scoreboard"
+              >
+                Scoreboard ▼
+              </button>
+            )}
+            {!showChat && (
+              <button
+                className="sidebar-stub"
+                onClick={() => setShowChat(true)}
+                title="Show chat"
+              >
+                Chat ▼
+                {unreadChat > 0 && (
+                  <span className="sidebar-stub__badge">{unreadChat > 9 ? '9+' : unreadChat}</span>
+                )}
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ActionType, GameState, HandResultMessage, InboundMessage, OutboundMessage, ScoreEntry } from '../types/game';
+import type { ActionType, ChatMessage, GameState, HandResultMessage, InboundMessage, OutboundMessage, ScoreEntry } from '../types/game';
 
 const RECONNECT_DELAY_MS = 3000;
 
@@ -12,10 +12,12 @@ interface UseWebSocketResult {
   connected: boolean;
   error: string | null;
   lastHandResult: HandResultMessage | null;
+  chatMessages: ChatMessage[];
   sendAction: (action: ActionType, amount?: number) => void;
   startHand: () => void;
   sendRebuy: () => void;
   assignHost: (targetPlayerId: string) => void;
+  sendChat: (text: string) => void;
 }
 
 /**
@@ -33,6 +35,7 @@ export function useWebSocket(roomId: string): UseWebSocketResult {
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastHandResult, setLastHandResult] = useState<HandResultMessage | null>(null);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
 
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -98,6 +101,9 @@ export function useWebSocket(roomId: string): UseWebSocketResult {
           setRoomName(msg.roomName);
           setHostPlayerId(msg.hostPlayerId);
           break;
+        case 'CHAT_MESSAGE':
+          setChatMessages(prev => [...prev, { playerName: msg.playerName, text: msg.text, timestamp: msg.timestamp }]);
+          break;
       }
     };
 
@@ -150,10 +156,14 @@ export function useWebSocket(roomId: string): UseWebSocketResult {
     (targetPlayerId: string) => send({ type: 'ASSIGN_HOST', targetPlayerId }),
     [send],
   );
+  const sendChat = useCallback(
+    (text: string) => send({ type: 'CHAT', text }),
+    [send],
+  );
 
   return {
     gameState, connectedPlayers, scoreboard, roomName, hostPlayerId,
-    connected, error, lastHandResult,
-    sendAction, startHand, sendRebuy, assignHost,
+    connected, error, lastHandResult, chatMessages,
+    sendAction, startHand, sendRebuy, assignHost, sendChat,
   };
 }

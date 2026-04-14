@@ -101,6 +101,7 @@
   flex-direction: row;
   overflow: hidden;
   min-height: 0;
+  position: relative;
 }
 
 .game-area__main {
@@ -111,12 +112,145 @@
   min-height: 0;
 }
 
+/* ── Sidebar ─────────────────────────────────────────────────────────────── */
+
 .game-area__sidebar {
   width: 280px;
   flex-shrink: 0;
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   border-left: 1px solid rgba(255, 255, 255, 0.07);
   background: rgba(0, 0, 0, 0.25);
+}
+
+/* Mobile overlay sidebar */
+.game-area__sidebar--overlay {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(320px, 90vw);
+  z-index: 25;
+  background: rgba(12, 24, 15, 0.97);
+  border-left: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: -4px 0 24px rgba(0, 0, 0, 0.6);
+}
+
+.sidebar-close-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: none;
+  border: 1px solid #555;
+  color: #aaa;
+  border-radius: 50%;
+  width: 28px;
+  height: 28px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+}
+
+.sidebar-close-btn:hover {
+  border-color: #aaa;
+  color: #fff;
+}
+
+/* ── Sidebar sections ────────────────────────────────────────────────────── */
+
+.sidebar-section {
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Chat section grows to fill remaining space */
+.sidebar-section--chat {
+  flex: 1;
+}
+
+.sidebar-section__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.45);
+  cursor: pointer;
+  user-select: none;
+  flex-shrink: 0;
+  transition: background 0.12s;
+}
+
+.sidebar-section__header:hover {
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.sidebar-section__toggle {
+  font-size: 0.65rem;
+  opacity: 0.6;
+}
+
+/* Stubs shown on the right edge when panels are collapsed on desktop */
+.game-area__sidebar-stubs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 4px;
+  border-left: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(0, 0, 0, 0.2);
+  flex-shrink: 0;
+}
+
+.sidebar-stub {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  transform: rotate(180deg);
+  background: none;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 4px;
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 10px 4px;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+  position: relative;
+  white-space: nowrap;
+}
+
+.sidebar-stub:hover {
+  border-color: rgba(255, 255, 255, 0.4);
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.sidebar-stub__badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  background: #e53935;
+  color: #fff;
+  font-size: 0.65rem;
+  font-weight: bold;
+  border-radius: 10px;
+  padding: 1px 4px;
+  min-width: 16px;
+  text-align: center;
+  writing-mode: horizontal-tb;
+  transform: none;
+  line-height: 1.4;
 }
 
 /* ── Header ─────────────────────────────────────────────────────────────── */
@@ -124,8 +258,8 @@
 .game-header {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 8px 20px;
+  gap: 10px;
+  padding: 6px 16px;
   background: rgba(0, 0, 0, 0.7);
   border-bottom: 1px solid #333;
   flex-shrink: 0;
@@ -138,17 +272,24 @@
   gap: 8px;
   font-size: 0.9rem;
   color: #aaa;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .game-header__room-name {
   color: #f5d060;
   font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .game-header__room-id {
   font-size: 0.75rem;
   color: #666;
   letter-spacing: 0.06em;
+  flex-shrink: 0;
 }
 
 .game-header__status {
@@ -157,13 +298,50 @@
   gap: 6px;
   font-size: 0.8rem;
   color: #aaa;
-  margin-left: auto;
+  flex-shrink: 0;
 }
 
 .game-header__actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* Panel toggle buttons (scoreboard / chat) */
+.game-header__panel-btn {
+  position: relative;
+  background: none;
+  border: 1px solid #555;
+  color: #aaa;
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 0.95rem;
+  line-height: 1;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.game-header__panel-btn:hover,
+.game-header__panel-btn--active {
+  border-color: #f5d060;
+  color: #f5d060;
+}
+
+/* Unread badge on chat button */
+.game-header__badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  background: #e53935;
+  color: #fff;
+  font-size: 0.6rem;
+  font-weight: bold;
+  border-radius: 10px;
+  padding: 1px 4px;
+  min-width: 14px;
+  text-align: center;
+  line-height: 1.4;
 }
 
 .game-header__settings-btn {
@@ -188,6 +366,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
+  flex-shrink: 0;
 }
 
 .conn-dot--on  { background: #66bb6a; }
@@ -259,6 +438,22 @@
   font-size: 0.82rem;
   min-width: 3em;
   text-align: right;
+}
+
+.settings-panel__select {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid #555;
+  color: #ccc;
+  border-radius: 4px;
+  padding: 3px 8px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  accent-color: #f5d060;
+}
+
+.settings-panel__select:focus {
+  outline: none;
+  border-color: #f5d060;
 }
 
 /* ── Error toast ─────────────────────────────────────────────────────────── */
@@ -461,4 +656,59 @@
   color: #777;
   font-style: italic;
   text-align: center;
+}
+
+/* ── Mobile-specific overrides ───────────────────────────────────────────── */
+
+.game-screen--mobile .game-area__main {
+  /* Full width — sidebar is an overlay */
+  flex: 1;
+}
+
+/* Larger touch targets on mobile */
+.game-screen--mobile .game-header__panel-btn,
+.game-screen--mobile .game-header__settings-btn,
+.game-screen--mobile .game-header__leave {
+  padding: 7px 12px;
+  font-size: 1rem;
+}
+
+/* Compact header room info on mobile */
+.game-screen--mobile .game-header__room-id {
+  display: none;
+}
+
+/* ── Auto-responsive fallback (no JS override) ───────────────────────────── */
+
+@media (max-width: 768px) {
+  /* Only applies when NOT using explicit desktop mode */
+  .game-screen:not(.game-screen--mobile) .game-area__sidebar {
+    /* Sidebar still works normally but may be narrow */
+    width: 240px;
+  }
+
+  .settings-panel {
+    flex-wrap: wrap;
+    flex-direction: row;
+    gap: 12px 20px;
+  }
+}
+
+@media (max-width: 480px) {
+  .game-header {
+    padding: 6px 10px;
+    gap: 6px;
+  }
+
+  .game-header__room-name {
+    font-size: 0.85rem;
+  }
+
+  .waiting-room__card {
+    padding: 20px 18px;
+  }
+
+  .waiting-room__room-id {
+    font-size: 1.6rem;
+  }
 }
