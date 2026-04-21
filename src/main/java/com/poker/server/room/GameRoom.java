@@ -299,16 +299,25 @@ public class GameRoom {
 
         String playerName = player.getName();
 
+        // A player may be in the room roster ({@code players}) but not yet in the
+        // current session — e.g. a guest who joined mid-hand. Guard the engine
+        // lookup; otherwise {@code session.getStateView} throws "Unknown player"
+        // and aborts the rest of this method (missing PLAYER_LEFT / scoreboard
+        // broadcasts and any pending-dealer cleanup).
         if (session != null && isHandInProgress()) {
-            GameStateView view = session.getStateView(playerId);
-            if (playerId.equals(view.currentPlayerId())
-                    && view.validActions().contains(PlayerAction.FOLD)) {
-                cancelActionTimeout();
-                try {
-                    session.handleAction(playerId, PlayerAction.FOLD);
-                } catch (Exception e) {
-                    LOG.warnf("Could not fold disconnected player %s: %s",
-                            playerId, e.getMessage());
+            boolean inSession = session.getPlayers().stream()
+                    .anyMatch(p -> p.getId().equals(playerId));
+            if (inSession) {
+                GameStateView view = session.getStateView(playerId);
+                if (playerId.equals(view.currentPlayerId())
+                        && view.validActions().contains(PlayerAction.FOLD)) {
+                    cancelActionTimeout();
+                    try {
+                        session.handleAction(playerId, PlayerAction.FOLD);
+                    } catch (Exception e) {
+                        LOG.warnf("Could not fold disconnected player %s: %s",
+                                playerId, e.getMessage());
+                    }
                 }
             }
         }
@@ -317,6 +326,28 @@ public class GameRoom {
         if (playerId.equals(hostPlayerId) && !playerToConnId.isEmpty()) {
             hostPlayerId = pickNextHost();
             LOG.infof("Room %s: host reassigned to %s", roomId, hostPlayerId);
+        }
+
+        // If the player disconnecting was the pending dealer in a DC selection,
+        // cancel their pending pick and either promote the next dealer or clear
+        // the picker state — otherwise everyone waits out the full auto-timer.
+        if (playerId.equals(pendingDealerId)) {
+            cancelDcTimer();
+            pendingDealerId   = null;
+            pendingDealerName = null;
+            dcDeadlineMs      = 0L;
+
+            long eligibleCount = players.stream()
+                    .filter(p -> p.getChips() > 0 && playerToConnId.containsKey(p.getId()))
+                    .count();
+            if (eligibleCount >= 2) {
+                String nextDealer = computeNextDealerPlayerId();
+                if (nextDealer != null) {
+                    LOG.infof("Room %s: pending dealer %s disconnected — promoting %s",
+                            roomId, playerId, nextDealer);
+                    enterDealerChoiceSelection(nextDealer);
+                }
+            }
         }
 
         broadcast(new OutboundMessage.PlayerLeft(playerName));
@@ -450,7 +481,11 @@ public class GameRoom {
 
         dcTimerId = vertx.setTimer(dealerChoiceTimeoutSeconds * 1000L, _ ->
                 vertx.executeBlocking(() -> {
-                    autoSelectVariant(dealerId);
+                    try {
+                        autoSelectVariant(dealerId);
+                    } catch (Exception e) {
+                        LOG.errorf(e, "DC auto-select failed for room %s", roomId);
+                    }
                     return null;
                 }, false));
 
@@ -489,17 +524,8 @@ public class GameRoom {
      * or {@code null} if there are no active players.
      */
     private String computeNextDealerPlayerId() {
-        List<Player> active = players.stream()
-                .filter(p -> p.getChips() > 0 && playerToConnId.containsKey(p.getId()))
-                .toList();
-        if (active.isEmpty()) return null;
-        if (lastDealerPlayerId == null) return active.get(0).getId();
-        for (int i = 0; i < active.size(); i++) {
-            if (active.get(i).getId().equals(lastDealerPlayerId)) {
-                return active.get((i + 1) % active.size()).getId();
-            }
-        }
-        return active.get(0).getId(); // last dealer no longer active
+        return DealerRotation.computeNextDealerPlayerId(
+                players, playerToConnId.keySet(), lastDealerPlayerId);
     }
 
     private List<OutboundMessage.VariantOption> buildVariantOptions() {
@@ -764,6 +790,12 @@ public class GameRoom {
         handNumber           = 0;
         lastDealerPlayerId   = null;
 
+        // Clear any in-flight dealer's-choice selection state
+        cancelDcTimer();
+        pendingDealerId   = null;
+        pendingDealerName = null;
+        dcDeadlineMs      = 0L;
+
         // Delete player chip state so the room appears empty after a restart
         if (roomStateService != null) {
             try { roomStateService.deleteRoomPlayers(roomId); }
@@ -836,7 +868,12 @@ public class GameRoom {
             vertx.executeBlocking(() -> {
                 // autoAct manages its own synchronized block internally;
                 // persistence runs outside the lock.
-                autoAct(currentPlayerId);
+                try {
+                    autoAct(currentPlayerId);
+                } catch (Exception e) {
+                    LOG.errorf(e, "Auto-act failed for player %s in room %s",
+                            currentPlayerId, roomId);
+                }
                 return null;
             }, false);
         });
