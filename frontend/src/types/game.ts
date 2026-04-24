@@ -100,6 +100,18 @@ export interface ChatMessage {
   timestamp: number; // epoch ms
 }
 
+export interface ActionEvent {
+  handNumber: number;
+  stage: GameStage;
+  playerId: string;
+  playerName: string;
+  action: ActionType;
+  amount: number;          // total bet level for RAISE, 0 otherwise
+  potAfter: number;
+  streetBetAfter: number;
+  timestamp: number;       // epoch ms
+}
+
 export type OutboundMessage =
   | { type: 'GAME_STATE'; state: GameState }
   | { type: 'ERROR'; message: string }
@@ -108,7 +120,8 @@ export type OutboundMessage =
   | { type: 'PLAYER_LEFT'; playerName: string }
   | { type: 'SCOREBOARD'; roomName: string; hostPlayerId: string; nextDealerPlayerId: string | null; entries: ScoreEntry[] }
   | ({ type: 'CHAT_MESSAGE' } & ChatMessage)
-  | ({ type: 'DEALER_CHOICE_REQUEST' } & DealerChoiceRequest);
+  | ({ type: 'DEALER_CHOICE_REQUEST' } & DealerChoiceRequest)
+  | ({ type: 'ACTION_EVENT' } & ActionEvent);
 
 // ── Lobby types ───────────────────────────────────────────────────────────────
 

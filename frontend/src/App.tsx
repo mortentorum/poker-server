@@ -7,6 +7,7 @@ import NavBar from './components/NavBar';
 import PokerTable from './components/PokerTable';
 import Scoreboard from './components/Scoreboard';
 import Chat from './components/Chat';
+import ActionLog from './components/ActionLog';
 import AdminPanel from './components/AdminPanel';
 import { useWebSocket } from './hooks/useWebSocket';
 import { useSettings } from './hooks/useSettings';
@@ -210,6 +211,7 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
   const [showSettings,   setShowSettings]   = useState(false);
   const [showScoreboard, setShowScoreboard] = useState(true);
   const [showChat,       setShowChat]       = useState(false);
+  const [showLog,        setShowLog]        = useState(false);
 
   const {
     gameState,
@@ -223,6 +225,7 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
     error,
     lastHandResult,
     chatMessages,
+    actionLog,
     sendAction,
     startHand,
     sendRebuy,
@@ -278,6 +281,15 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
             aria-label="Toggle scoreboard"
           >
             ⬜
+          </button>
+          {/* Action log toggle */}
+          <button
+            className={`game-header__panel-btn ${showLog ? 'game-header__panel-btn--active' : ''}`}
+            onClick={() => setShowLog(s => !s)}
+            title="Action log"
+            aria-label="Toggle action log"
+          >
+            📜
           </button>
           {/* Chat toggle with unread badge */}
           <button
@@ -399,6 +411,7 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
               dealerChoiceRequest={dealerChoiceRequest}
               connectedPlayers={connectedPlayers}
               lastHandResult={lastHandResult}
+              actionLog={actionLog}
               settings={settings}
               onAction={sendAction}
               onStartHand={startHand}
@@ -408,12 +421,12 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
         </div>
 
         {/* ── Sidebar (desktop: permanent panels; mobile: overlay) ─────── */}
-        {(showScoreboard || showChat) && (
+        {(showScoreboard || showChat || showLog) && (
           <div className={`game-area__sidebar ${isMobile ? 'game-area__sidebar--overlay' : ''}`}>
             {isMobile && (
               <button
                 className="sidebar-close-btn"
-                onClick={() => { setShowScoreboard(false); setShowChat(false); }}
+                onClick={() => { setShowScoreboard(false); setShowChat(false); setShowLog(false); }}
                 aria-label="Close panel"
               >
                 ✕
@@ -444,6 +457,23 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
               </div>
             )}
 
+            {/* Action log section */}
+            {showLog && (
+              <div className="sidebar-section sidebar-section--log">
+                {!isMobile && (
+                  <div
+                    className="sidebar-section__header"
+                    onClick={() => setShowLog(false)}
+                    title="Hide action log"
+                  >
+                    <span>Action log</span>
+                    <span className="sidebar-section__toggle">▲</span>
+                  </div>
+                )}
+                <ActionLog events={actionLog} myId={myId} />
+              </div>
+            )}
+
             {/* Chat section */}
             {showChat && (
               <div className="sidebar-section sidebar-section--chat">
@@ -468,7 +498,7 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
         )}
 
         {/* Desktop: collapsed section stubs when panels are hidden */}
-        {!isMobile && (!showScoreboard || !showChat) && (
+        {!isMobile && (!showScoreboard || !showLog || !showChat) && (
           <div className="game-area__sidebar-stubs">
             {!showScoreboard && (
               <button
@@ -477,6 +507,15 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
                 title="Show scoreboard"
               >
                 Scoreboard ▼
+              </button>
+            )}
+            {!showLog && (
+              <button
+                className="sidebar-stub"
+                onClick={() => setShowLog(true)}
+                title="Show action log"
+              >
+                Action log ▼
               </button>
             )}
             {!showChat && (

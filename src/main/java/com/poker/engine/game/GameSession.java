@@ -279,6 +279,16 @@ public class GameSession {
     public List<Player> getPlayers()         { return Collections.unmodifiableList(players); }
     public HandResolution getLastHandResolution() { return lastHandResolution; }
 
+    /** Total chips in the pot across all side pots; 0 if no hand is active. */
+    public int getPotTotal() {
+        return pot != null ? pot.getTotalAmount() : 0;
+    }
+
+    /** Current bet level on this street; 0 if no betting round is active. */
+    public int getStreetBet() {
+        return currentBettingRound != null ? currentBettingRound.getCurrentBet() : 0;
+    }
+
     /** The ID of the player whose turn it is, or {@code null} if no action is pending. */
     public String getCurrentPlayerId() {
         if (currentBettingRound == null) return null;

@@ -1,68 +1,99 @@
+/* ── Player seat — pill-shaped, brass-accented ───────────────────────────── */
+
 .player-seat {
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
-  padding: 8px 10px;
-  background: rgba(0, 0, 0, 0.55);
-  border: 2px solid transparent;
-  border-radius: 10px;
-  min-width: 110px;
-  transition: border-color 0.2s, opacity 0.2s;
+  gap: var(--sp-1);
+  padding: var(--sp-2) var(--sp-3) 10px;
+  min-width: 118px;
+
+  background:
+    linear-gradient(180deg, rgba(22, 42, 30, 0.88) 0%, rgba(10, 22, 14, 0.92) 100%);
+  border: 1px solid rgba(201, 161, 74, 0.14);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-seat);
+
+  transition:
+    border-color var(--dur-med) var(--ease),
+    box-shadow var(--dur-med) var(--ease),
+    opacity var(--dur-med) var(--ease),
+    transform var(--dur-med) var(--ease);
 }
 
+/* Active turn: brass ring + gentle pulse so the eye lands here first */
 .player-seat--active {
-  border-color: #f5d060;
-  box-shadow: 0 0 12px rgba(245, 208, 96, 0.5);
+  border-color: var(--brass);
+  box-shadow: var(--shadow-turn), var(--shadow-seat);
+  animation: seat-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes seat-pulse {
+  0%, 100% { box-shadow: 0 0 0 2px var(--brass), 0 0 24px var(--brass-glow), var(--shadow-seat); }
+  50%      { box-shadow: 0 0 0 2px var(--brass), 0 0 36px var(--brass-glow), var(--shadow-seat); }
 }
 
 .player-seat--folded {
-  opacity: 0.45;
+  opacity: 0.42;
+  filter: saturate(0.6);
 }
 
 .player-seat--me {
-  border-color: #4fc3f7;
+  border-color: rgba(108, 139, 195, 0.45);
 }
 
 .player-seat--me.player-seat--active {
-  border-color: #f5d060;
+  border-color: var(--brass);
 }
+
+/* ── Avatar (initial in a brass-edged disc) ──────────────────────────────── */
+
+.player-seat__avatar {
+  position: absolute;
+  top: -18px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1rem;
+  color: var(--cream);
+  background: linear-gradient(140deg, #284636 0%, #0e2418 80%);
+  border: 1px solid rgba(201, 161, 74, 0.35);
+  box-shadow:
+    0 4px 10px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  z-index: 2;
+  letter-spacing: 0;
+}
+
+.player-seat--active .player-seat__avatar {
+  border-color: var(--brass);
+  box-shadow:
+    0 0 0 2px var(--brass),
+    0 4px 12px var(--brass-glow),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.player-seat--me .player-seat__avatar {
+  background: linear-gradient(140deg, #2a3c58 0%, #0e1a2a 80%);
+}
+
+/* ── Info block (name / chips / bet) ─────────────────────────────────────── */
 
 .player-seat__info {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
+  margin-top: 16px; /* space for the avatar overlap */
 }
-
-.player-seat__name {
-  font-size: 0.85rem;
-  font-weight: bold;
-  color: #fff;
-  max-width: 100px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.player-seat__chips {
-  font-size: 0.78rem;
-  color: #f5d060;
-}
-
-.player-seat__bet {
-  font-size: 0.72rem;
-  color: #aaa;
-}
-
-.player-seat__last-action {
-  font-size: 0.7rem;
-  color: #7ecfff;
-  font-style: italic;
-}
-
-/* ── Connection indicator ─────────────────────────────────────────────────── */
 
 .player-seat__name-row {
   display: flex;
@@ -70,45 +101,86 @@
   gap: 5px;
 }
 
-.player-seat__conn-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex-shrink: 0;
+.player-seat__name {
+  font-family: var(--font-sans);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--cream);
+  max-width: 104px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  letter-spacing: 0;
 }
 
-.player-seat__conn-dot--on  { background: #4caf50; }
-.player-seat__conn-dot--off { background: #e53935; }
+.player-seat__chips {
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: var(--brass-soft);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
 
-/* ── Turn timer bar ───────────────────────────────────────────────────────── */
+.player-seat__bet {
+  font-family: var(--font-sans);
+  font-size: var(--fs-xs);
+  color: var(--cream-muted);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+/* ── Connection dot ──────────────────────────────────────────────────────── */
+
+.player-seat__conn-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 0 6px currentColor;
+}
+
+.player-seat__conn-dot--on  { background: var(--jade); color: var(--jade); }
+.player-seat__conn-dot--off { background: var(--alert); color: var(--alert); }
+
+/* ── Turn timer ──────────────────────────────────────────────────────────── */
 
 .player-seat__timer-bar-wrap {
   position: relative;
   width: 100%;
-  height: 4px;
-  background: rgba(255, 255, 255, 0.15);
-  border-radius: 2px;
-  margin-top: 2px;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.10);
+  border-radius: var(--r-pill);
+  margin-top: var(--sp-1);
+  overflow: hidden;
 }
 
 .player-seat__timer-bar {
   height: 100%;
-  background: #f5d060;
-  border-radius: 2px;
+  background: linear-gradient(90deg, var(--brass), var(--brass-soft));
+  border-radius: var(--r-pill);
   transition: width 0.25s linear;
+  box-shadow: 0 0 6px var(--brass-glow);
 }
 
 .player-seat__timer-label {
   position: absolute;
   right: 0;
-  top: -15px;
+  top: -16px;
+  font-family: var(--font-mono);
   font-size: 0.65rem;
-  color: #f5d060;
+  color: var(--brass-soft);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
 }
+
+/* ── Cards on the seat (backs or revealed) ───────────────────────────────── */
 
 .player-seat__cards {
   display: flex;
   gap: 3px;
+  margin-top: 2px;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.5));
 }
 
 /* Fan/overlap layout for 4+ cards (Omaha variants) */
@@ -120,43 +192,85 @@
   margin-left: -14px;
 }
 
+/* ── Badges (all-in / folded) ────────────────────────────────────────────── */
+
 .player-seat__badge {
-  font-size: 0.65rem;
-  font-weight: bold;
-  padding: 2px 6px;
-  border-radius: 3px;
-  letter-spacing: 0.05em;
+  font-family: var(--font-sans);
+  font-size: 0.62rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
 }
 
 .player-seat__badge--allin {
-  background: #7b1fa2;
+  background: linear-gradient(180deg, var(--violet), #5c2a8a);
   color: #fff;
+  box-shadow: 0 0 10px rgba(138, 95, 192, 0.45);
 }
 
 .player-seat__badge--folded {
-  background: #555;
-  color: #bbb;
+  background: rgba(0, 0, 0, 0.45);
+  color: var(--cream-muted);
+  border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
-.player-seat__hand {
+/* ── Last action — readable pill instead of italic blue ──────────────────── */
+
+.player-seat__last-action {
+  font-family: var(--font-sans);
   font-size: 0.7rem;
-  color: #80cbc4;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--cream);
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(201, 161, 74, 0.22);
+  border-radius: var(--r-pill);
+  padding: 2px 8px;
+  white-space: nowrap;
+  animation: action-pop var(--dur-med) var(--ease-spring) 1;
+}
+
+@keyframes action-pop {
+  from { transform: translateY(4px) scale(0.9); opacity: 0; }
+  to   { transform: translateY(0) scale(1);    opacity: 1; }
+}
+
+/* ── Hand description (showdown) ─────────────────────────────────────────── */
+
+.player-seat__hand {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: var(--fs-xs);
+  color: var(--jade-soft);
   text-align: center;
   text-transform: capitalize;
+  letter-spacing: 0.01em;
 }
+
+/* ── Dealer button ───────────────────────────────────────────────────────── */
 
 .dealer-button {
   position: absolute;
-  top: -10px;
+  top: -14px;
   right: -10px;
-  width: 22px;
-  height: 22px;
-  background: #f5d060;
-  color: #1a1a1a;
+  width: 24px;
+  height: 24px;
+  background:
+    radial-gradient(circle at 35% 30%, var(--brass-pale) 0%, var(--brass) 55%, var(--brass-deep) 100%);
+  color: var(--ink);
   border-radius: 50%;
-  font-size: 0.7rem;
-  font-weight: bold;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.78rem;
   display: flex;
   align-items: center;
   justify-content: center;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.4),
+    0 4px 8px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  z-index: 3;
+  letter-spacing: 0;
 }

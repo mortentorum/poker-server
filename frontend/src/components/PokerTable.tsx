@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Card, DealerChoiceRequest, GameState, HandResultMessage } from '../types/game';
+import type { ActionEvent, Card, DealerChoiceRequest, GameState, HandResultMessage } from '../types/game';
 import type { ActionType } from '../types/game';
 import type { Settings } from '../hooks/useSettings';
 import ActionPanel from './ActionPanel';
+import ActionTicker from './ActionTicker';
 import CardDisplay, { RANK_LABEL, SUIT_SYMBOL } from './CardDisplay';
 import PlayerSeat from './PlayerSeat';
 import PotDisplay from './PotDisplay';
@@ -19,6 +20,7 @@ interface Props {
   dealerChoiceRequest: DealerChoiceRequest | null;
   connectedPlayers: string[];
   lastHandResult: HandResultMessage | null;
+  actionLog: ActionEvent[];
   settings: Settings;
   onAction: (action: ActionType, amount?: number) => void;
   onStartHand: () => void;
@@ -99,6 +101,7 @@ export default function PokerTable({
   dealerChoiceRequest,
   connectedPlayers,
   lastHandResult,
+  actionLog,
   settings,
   onAction,
   onStartHand,
@@ -358,7 +361,15 @@ export default function PokerTable({
         )}
       </div>
 
-      {/* ── Action panel (outside the felt) ─────────────────────────────── */}
+      {/* ── Action ticker + panel (outside the felt) ────────────────────── */}
+      {handInProgress && gameState.stage !== 'SHOWDOWN' && (
+        <ActionTicker
+          events={actionLog}
+          currentHand={gameState.handNumber}
+          currentStage={gameState.stage}
+          myId={myId}
+        />
+      )}
       <ActionPanel gameState={gameState} myId={myId} onAction={onAction} />
     </div>
   );

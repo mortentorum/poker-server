@@ -382,12 +382,16 @@ public class GameRoom {
             cancelActionTimeout();
             Map<String, Integer> chipsBefore = chipSnapshot();
 
+            GameStage stageBefore = session.getCurrentStage();
+
             try {
                 session.handleAction(playerId, action);
             } catch (IllegalStateException | IllegalArgumentException e) {
                 sendError(playerId, e.getMessage());
                 return;
             }
+
+            broadcastActionEvent(playerId, action, stageBefore);
 
             pending = (session.getCurrentStage() == GameStage.SHOWDOWN)
                     ? broadcastHandResult(chipsBefore) : null;
@@ -1049,6 +1053,38 @@ public class GameRoom {
 
     private void broadcastScoreboard() {
         broadcast(buildScoreboardMessage());
+    }
+
+    /**
+     * Broadcasts a per-action event so clients can render a round ticker and
+     * action log. Called after {@code session.handleAction} accepts the action.
+     *
+     * <p>{@code stageBefore} is the stage at the moment the action was taken —
+     * the session may have advanced to a new street (or showdown) by the time
+     * this runs, but the action logically belongs to the stage the actor
+     * acted in.
+     */
+    private void broadcastActionEvent(String playerId, PlayerAction action, GameStage stageBefore) {
+        String actionName = switch (action) {
+            case PlayerAction.Fold  _ -> "FOLD";
+            case PlayerAction.Check _ -> "CHECK";
+            case PlayerAction.Call  _ -> "CALL";
+            case PlayerAction.AllIn _ -> "ALL_IN";
+            case PlayerAction.Raise _ -> "RAISE";
+        };
+        int amount = action instanceof PlayerAction.Raise r ? r.amount() : 0;
+        Player actor = findPlayerById(playerId);
+        broadcast(new OutboundMessage.ActionEvent(
+                session.getHandNumber(),
+                stageBefore.name(),
+                playerId,
+                actor != null ? actor.getName() : "",
+                actionName,
+                amount,
+                session.getPotTotal(),
+                session.getStreetBet(),
+                System.currentTimeMillis()
+        ));
     }
 
     /** Broadcast scoreboard to all players except one (used when a new player joins). */

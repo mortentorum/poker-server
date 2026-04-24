@@ -33,6 +33,7 @@ import java.util.Map;
         @JsonSubTypes.Type(value = OutboundMessage.Scoreboard.class,         name = "SCOREBOARD"),
         @JsonSubTypes.Type(value = OutboundMessage.ChatMessage.class,        name = "CHAT_MESSAGE"),
         @JsonSubTypes.Type(value = OutboundMessage.DealerChoiceRequest.class,name = "DEALER_CHOICE_REQUEST"),
+        @JsonSubTypes.Type(value = OutboundMessage.ActionEvent.class,        name = "ACTION_EVENT"),
 })
 public sealed interface OutboundMessage
         permits OutboundMessage.GameState,
@@ -42,7 +43,8 @@ public sealed interface OutboundMessage
                 OutboundMessage.PlayerLeft,
                 OutboundMessage.Scoreboard,
                 OutboundMessage.ChatMessage,
-                OutboundMessage.DealerChoiceRequest {
+                OutboundMessage.DealerChoiceRequest,
+                OutboundMessage.ActionEvent {
 
     /** Full game state personalised for one player. */
     record GameState(GameStateDto state) implements OutboundMessage {}
@@ -165,4 +167,30 @@ public sealed interface OutboundMessage
      * @param name human-readable name (e.g. "Texas Hold'em")
      */
     record VariantOption(String key, String name) {}
+
+    /**
+     * Broadcast after every accepted player action during a hand.
+     * Drives the round ticker and the full action-log sidebar on the client.
+     *
+     * @param handNumber     hand number within the room (1-based)
+     * @param stage          stage the action happened in (PRE_FLOP / FLOP / TURN / RIVER)
+     * @param playerId       UUID of the acting player
+     * @param playerName     display name of the acting player
+     * @param action         FOLD / CHECK / CALL / RAISE / ALL_IN
+     * @param amount         for RAISE: total bet level the action set; 0 otherwise
+     * @param potAfter       total pot size immediately after the action
+     * @param streetBetAfter street bet level immediately after the action
+     * @param timestamp      epoch milliseconds when the server processed the action
+     */
+    record ActionEvent(
+            int handNumber,
+            String stage,
+            String playerId,
+            String playerName,
+            String action,
+            int amount,
+            int potAfter,
+            int streetBetAfter,
+            long timestamp
+    ) implements OutboundMessage {}
 }
