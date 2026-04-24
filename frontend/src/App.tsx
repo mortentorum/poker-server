@@ -470,7 +470,7 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
                     <span className="sidebar-section__toggle">▲</span>
                   </div>
                 )}
-                <ActionLog events={actionLog} myId={myId} />
+                <ActionLog items={actionLog} myId={myId} />
               </div>
             )}
 

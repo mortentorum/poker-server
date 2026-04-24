@@ -47,7 +47,8 @@ public record GameStateDto(
 ) {
     public static GameStateDto from(GameStateView view, int dealerSeatIndex,
                                     long actionDeadlineMs, boolean potLimit,
-                                    String variantKey, String variantName) {
+                                    String variantKey, String variantName,
+                                    int handNumberOverride) {
         List<PlayerView> pvs = view.players();
         List<PlayerViewDto> playerDtos = new java.util.ArrayList<>(pvs.size());
         for (int i = 0; i < pvs.size(); i++) {
@@ -85,7 +86,7 @@ public record GameStateDto(
                 view.stage().name(),
                 view.currentPlayerId(),
                 actions,
-                view.handNumber(),
+                handNumberOverride,
                 dealerSeatIndex,
                 view.streetBet(),
                 minRaiseTo,

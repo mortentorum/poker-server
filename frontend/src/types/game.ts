@@ -112,6 +112,30 @@ export interface ActionEvent {
   timestamp: number;       // epoch ms
 }
 
+export type WinHalf = 'POT' | 'HIGH' | 'LOW' | 'FOLD';
+
+export interface WinEntry {
+  playerId: string;
+  playerName: string;
+  amount: number;
+  handDescription: string; // "FULL_HOUSE", "A-2-3-4-7", or "" for fold wins
+  half: WinHalf;
+}
+
+export interface HandWinEvent {
+  handNumber: number;
+  winners: WinEntry[];
+  timestamp: number;
+}
+
+/**
+ * Unified action-log item so the log can render player actions and
+ * per-hand win outcomes in insertion order.
+ */
+export type ActionLogItem =
+  | { kind: 'action'; event: ActionEvent }
+  | { kind: 'win';    event: HandWinEvent };
+
 export type OutboundMessage =
   | { type: 'GAME_STATE'; state: GameState }
   | { type: 'ERROR'; message: string }
@@ -121,7 +145,8 @@ export type OutboundMessage =
   | { type: 'SCOREBOARD'; roomName: string; hostPlayerId: string; nextDealerPlayerId: string | null; entries: ScoreEntry[] }
   | ({ type: 'CHAT_MESSAGE' } & ChatMessage)
   | ({ type: 'DEALER_CHOICE_REQUEST' } & DealerChoiceRequest)
-  | ({ type: 'ACTION_EVENT' } & ActionEvent);
+  | ({ type: 'ACTION_EVENT' } & ActionEvent)
+  | ({ type: 'HAND_WIN_EVENT' } & HandWinEvent);
 
 // ── Lobby types ───────────────────────────────────────────────────────────────
 

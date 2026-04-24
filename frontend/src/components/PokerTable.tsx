@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ActionEvent, Card, DealerChoiceRequest, GameState, HandResultMessage } from '../types/game';
+import type { ActionLogItem, Card, DealerChoiceRequest, GameState, HandResultMessage } from '../types/game';
 import type { ActionType } from '../types/game';
 import type { Settings } from '../hooks/useSettings';
 import ActionPanel from './ActionPanel';
@@ -20,7 +20,7 @@ interface Props {
   dealerChoiceRequest: DealerChoiceRequest | null;
   connectedPlayers: string[];
   lastHandResult: HandResultMessage | null;
-  actionLog: ActionEvent[];
+  actionLog: ActionLogItem[];
   settings: Settings;
   onAction: (action: ActionType, amount?: number) => void;
   onStartHand: () => void;
@@ -364,7 +364,7 @@ export default function PokerTable({
       {/* ── Action ticker + panel (outside the felt) ────────────────────── */}
       {handInProgress && gameState.stage !== 'SHOWDOWN' && (
         <ActionTicker
-          events={actionLog}
+          items={actionLog}
           currentHand={gameState.handNumber}
           currentStage={gameState.stage}
           myId={myId}

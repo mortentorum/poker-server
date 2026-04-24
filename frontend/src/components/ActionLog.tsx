@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react';
-import type { ActionEvent, ActionType, GameStage } from '../types/game';
+import type { ActionEvent, ActionLogItem, ActionType, GameStage, HandWinEvent, WinEntry } from '../types/game';
 import './ActionLog.css';
 
 interface Props {
-  events: ActionEvent[];
+  items: ActionLogItem[];
   myId: string;
 }
 
@@ -23,7 +23,6 @@ const ACTION_LABEL: Record<ActionType, string> = {
   ALL_IN: 'all-in',
 };
 
-/** Pill colour class per action — matches the ActionPanel button palette. */
 const ACTION_CLASS: Record<ActionType, string> = {
   FOLD:   'action-log__action--fold',
   CHECK:  'action-log__action--check',
@@ -40,51 +39,73 @@ interface StreetGroup {
 interface HandGroup {
   handNumber: number;
   streets: StreetGroup[];
+  wins: HandWinEvent | null;
 }
 
+const STAGE_ORDER: GameStage[] = ['PRE_FLOP', 'FLOP', 'TURN', 'RIVER', 'SHOWDOWN'];
+
 /**
- * Groups events first by hand number (descending — newest hand at top),
- * then by street within each hand (in play order).
+ * Groups log items by hand (descending) → street (play order) for actions, and
+ * attaches the HAND_WIN entry to its matching hand.
  */
-function groupEvents(events: ActionEvent[]): HandGroup[] {
-  const byHand = new Map<number, ActionEvent[]>();
-  for (const ev of events) {
-    const bucket = byHand.get(ev.handNumber) ?? [];
-    bucket.push(ev);
-    byHand.set(ev.handNumber, bucket);
+function groupItems(items: ActionLogItem[]): HandGroup[] {
+  const actionsByHand = new Map<number, ActionEvent[]>();
+  const winsByHand = new Map<number, HandWinEvent>();
+
+  for (const item of items) {
+    if (item.kind === 'action') {
+      const bucket = actionsByHand.get(item.event.handNumber) ?? [];
+      bucket.push(item.event);
+      actionsByHand.set(item.event.handNumber, bucket);
+    } else {
+      winsByHand.set(item.event.handNumber, item.event);
+    }
   }
 
-  const stageOrder: GameStage[] = ['PRE_FLOP', 'FLOP', 'TURN', 'RIVER', 'SHOWDOWN'];
+  const allHandNumbers = new Set<number>([...actionsByHand.keys(), ...winsByHand.keys()]);
 
-  return Array.from(byHand.entries())
-    .sort((a, b) => b[0] - a[0])
-    .map(([handNumber, evs]) => {
+  return Array.from(allHandNumbers)
+    .sort((a, b) => b - a)
+    .map(handNumber => {
+      const events = actionsByHand.get(handNumber) ?? [];
       const byStage = new Map<GameStage, ActionEvent[]>();
-      for (const ev of evs) {
+      for (const ev of events) {
         const bucket = byStage.get(ev.stage) ?? [];
         bucket.push(ev);
         byStage.set(ev.stage, bucket);
       }
-      const streets = stageOrder
+      const streets = STAGE_ORDER
         .filter(s => byStage.has(s))
         .map(stage => ({ stage, events: byStage.get(stage)! }));
-      return { handNumber, streets };
+      return { handNumber, streets, wins: winsByHand.get(handNumber) ?? null };
     });
 }
 
-export default function ActionLog({ events, myId }: Props) {
+/** Title prefix for a winner slice, e.g. "wins" / "wins high" / "wins low". */
+function winPrefix(half: WinEntry['half']): string {
+  switch (half) {
+    case 'HIGH': return 'wins high';
+    case 'LOW':  return 'wins low';
+    case 'FOLD': return 'wins';
+    case 'POT':  return 'wins';
+  }
+}
+
+function formatHandLabel(desc: string): string {
+  if (!desc) return '';
+  return desc.replace(/_/g, ' ').toLowerCase();
+}
+
+export default function ActionLog({ items, myId }: Props) {
   const listRef = useRef<HTMLDivElement>(null);
 
-  // Auto-scroll to top when a new event arrives (newest hand + newest street at top,
-  // but newest event within an open street is at the bottom of that street block).
-  // We scroll to top so the most recent hand is always visible.
   useEffect(() => {
     if (listRef.current) {
       listRef.current.scrollTop = 0;
     }
-  }, [events.length]);
+  }, [items.length]);
 
-  if (events.length === 0) {
+  if (items.length === 0) {
     return (
       <div className="action-log">
         <div className="action-log__empty">No actions yet — waiting for the first hand.</div>
@@ -92,7 +113,7 @@ export default function ActionLog({ events, myId }: Props) {
     );
   }
 
-  const groups = groupEvents(events);
+  const groups = groupItems(items);
 
   return (
     <div className="action-log" ref={listRef}>
@@ -101,6 +122,7 @@ export default function ActionLog({ events, myId }: Props) {
           <div className="action-log__hand-header">
             <span className="action-log__hand-title">Hand #{group.handNumber}</span>
           </div>
+
           {group.streets.map(street => (
             <div key={street.stage} className="action-log__street">
               <div className="action-log__street-label">{STAGE_LABEL[street.stage]}</div>
@@ -127,6 +149,31 @@ export default function ActionLog({ events, myId }: Props) {
               </ul>
             </div>
           ))}
+
+          {group.wins && group.wins.winners.length > 0 && (
+            <div className="action-log__street action-log__street--result">
+              <div className="action-log__street-label action-log__street-label--result">Result</div>
+              <ul className="action-log__list">
+                {group.wins.winners.map((w, i) => (
+                  <li
+                    key={`${w.playerId}-${w.half}-${i}`}
+                    className={`action-log__row action-log__row--win ${w.playerId === myId ? 'action-log__row--me' : ''}`}
+                  >
+                    <span className="action-log__name">
+                      {w.playerId === myId ? 'You' : w.playerName}
+                    </span>
+                    <span className="action-log__action action-log__action--win">
+                      {winPrefix(w.half)}
+                    </span>
+                    {w.handDescription && (
+                      <span className="action-log__hand-rank">{formatHandLabel(w.handDescription)}</span>
+                    )}
+                    <span className="action-log__amount action-log__amount--win tabular">+{w.amount}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       ))}
     </div>

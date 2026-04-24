@@ -655,7 +655,8 @@ public class GameRoom {
                 GameStateView view = session.getStateView(pid);
                 sendTo(connId, new OutboundMessage.GameState(
                         GameStateDto.from(view, session.getDealerPosition(), actionDeadlineMs,
-                                isPotLimit, activeVariantKey, activeVariant.name())));
+                                isPotLimit, activeVariantKey, activeVariant.name(),
+                                handNumber + 1)));
             }
         }
     }
@@ -679,7 +680,8 @@ public class GameRoom {
                 msgs.add(new OutboundMessage.GameState(
                         GameStateDto.from(session.getStateView(playerId),
                                 session.getDealerPosition(), actionDeadlineMs, isPotLimit,
-                                activeVariantKey, activeVariant.name())));
+                                activeVariantKey, activeVariant.name(),
+                                handNumber + 1)));
             }
         }
         // Reconnecting player receives the pending DC request so they can still pick
@@ -1013,6 +1015,50 @@ public class GameRoom {
 
         broadcast(new OutboundMessage.HandResult(
                 winnerNames, hands, totalPot, highWinners, lowWinners, noLowQualified, handCards));
+
+        // Build per-winner log entries for the action log. Fold wins and high-only
+        // games use a single "POT"/"FOLD" entry per winner; Hi-Lo split pots emit
+        // one "HIGH" + one "LOW" entry so a scooping player appears twice.
+        List<OutboundMessage.WinEntry> winEntries = new ArrayList<>();
+        boolean isFoldWin = notFolded.size() == 1;
+        boolean isHiLoSplit = resolution != null && resolution.isHiLo()
+                && !lowWinners.isEmpty() && !highWinners.isEmpty();
+
+        if (isFoldWin) {
+            Player winner = notFolded.get(0);
+            Integer won = chipDeltas.get(winner.getId());
+            if (won != null && won > 0) {
+                winEntries.add(new OutboundMessage.WinEntry(
+                        winner.getId(), winner.getName(), won, "", "FOLD"));
+            }
+        } else if (isHiLoSplit) {
+            for (Player p : notFolded) {
+                HandResult hr = resolution.highHands().get(p.getId());
+                Integer hw = resolution.highWinnings().get(p.getId());
+                if (hw != null && hw > 0 && hr != null) {
+                    winEntries.add(new OutboundMessage.WinEntry(
+                            p.getId(), p.getName(), hw, hr.rank().name(), "HIGH"));
+                }
+                LowHandResult lr = resolution.lowHands().get(p.getId());
+                Integer lw = resolution.lowWinnings().get(p.getId());
+                if (lw != null && lw > 0 && lr != null) {
+                    winEntries.add(new OutboundMessage.WinEntry(
+                            p.getId(), p.getName(), lw, lr.description(), "LOW"));
+                }
+            }
+        } else {
+            for (Player p : session.getPlayers()) {
+                Integer delta = chipDeltas.get(p.getId());
+                if (delta != null && delta > 0) {
+                    String desc = hands.getOrDefault(p.getName(), "");
+                    winEntries.add(new OutboundMessage.WinEntry(
+                            p.getId(), p.getName(), delta, desc, "POT"));
+                }
+            }
+        }
+        broadcast(new OutboundMessage.HandWinEvent(
+                handNumber, winEntries, System.currentTimeMillis()));
+
         // Hand is over — canRebuy may now be true for some players
         broadcastScoreboard();
 
@@ -1074,8 +1120,10 @@ public class GameRoom {
         };
         int amount = action instanceof PlayerAction.Raise r ? r.amount() : 0;
         Player actor = findPlayerById(playerId);
+        // handNumber++ happens in broadcastHandResult, so during an in-progress
+        // hand the field lags by one — add 1 to get the current hand index.
         broadcast(new OutboundMessage.ActionEvent(
-                session.getHandNumber(),
+                handNumber + 1,
                 stageBefore.name(),
                 playerId,
                 actor != null ? actor.getName() : "",

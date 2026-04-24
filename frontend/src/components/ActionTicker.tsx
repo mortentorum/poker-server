@@ -1,9 +1,9 @@
 import { useMemo } from 'react';
-import type { ActionEvent, ActionType, GameStage } from '../types/game';
+import type { ActionLogItem, ActionType, GameStage } from '../types/game';
 import './ActionTicker.css';
 
 interface Props {
-  events: ActionEvent[];
+  items: ActionLogItem[];
   currentHand: number;
   currentStage: GameStage;
   myId: string;
@@ -30,10 +30,13 @@ const ACTION_CLASS: Record<ActionType, string> = {
  * order. Lives just above the action panel. When a new street starts, it
  * clears (the ticker always reflects "this street").
  */
-export default function ActionTicker({ events, currentHand, currentStage, myId }: Props) {
+export default function ActionTicker({ items, currentHand, currentStage, myId }: Props) {
   const streetEvents = useMemo(
-    () => events.filter(e => e.handNumber === currentHand && e.stage === currentStage),
-    [events, currentHand, currentStage],
+    () => items
+      .filter(it => it.kind === 'action')
+      .map(it => it.event)
+      .filter(e => e.handNumber === currentHand && e.stage === currentStage),
+    [items, currentHand, currentStage],
   );
 
   if (streetEvents.length === 0) {
