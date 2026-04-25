@@ -292,5 +292,44 @@
 
   .action-panel__buttons {
     width: 100%;
+    gap: 6px;
+  }
+
+  /* Trim the waiting-state phrasing on tight widths */
+  .action-panel__waiting-inner {
+    font-size: var(--fs-sm);
+    gap: var(--sp-2);
+  }
+}
+
+/* Very-narrow phones — collapse padding, drop ellipsis-prone amount */
+@media (max-width: 480px) {
+  .action-panel {
+    padding: var(--sp-2);
+    height: 68px;
+    min-height: 68px;
+  }
+
+  .action-btn {
+    padding: 9px 6px;
+    gap: 4px;
+    font-size: 0.82rem;
+    letter-spacing: 0;
+  }
+
+  .action-btn__amount {
+    font-size: 0.92em;
+  }
+
+  .action-panel__buttons {
+    gap: 5px;
+  }
+
+  /* Drop the "Waiting for" lead-in — just show the name + timer */
+  .action-panel__waiting-text {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }

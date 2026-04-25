@@ -112,6 +112,21 @@
   --card-h:         74px;
 }
 
+/* Shrink cards on phones so the felt stops crowding seats */
+@media (max-width: 768px) {
+  :root {
+    --card-w:       44px;
+    --card-h:       62px;
+  }
+}
+
+@media (max-width: 480px) {
+  :root {
+    --card-w:       38px;
+    --card-h:       54px;
+  }
+}
+
 /*
  * Base layer — applies to the whole app.
  * Keeps tokens centralized; components use vars instead of literal values.

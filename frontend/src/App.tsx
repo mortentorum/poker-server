@@ -209,9 +209,23 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
   const isMobile = useIsMobile(settings.mobileLayout);
 
   const [showSettings,   setShowSettings]   = useState(false);
-  const [showScoreboard, setShowScoreboard] = useState(true);
+  const [showScoreboard, setShowScoreboard] = useState(() => window.innerWidth > 768);
   const [showChat,       setShowChat]       = useState(false);
   const [showLog,        setShowLog]        = useState(false);
+
+  // On mobile only one sidebar section is visible at a time. Header buttons + the
+  // in-overlay tab strip both go through this so the panels stay mutually exclusive.
+  function openPanel(panel: 'scoreboard' | 'log' | 'chat') {
+    if (isMobile) {
+      setShowScoreboard(panel === 'scoreboard');
+      setShowLog(panel === 'log');
+      setShowChat(panel === 'chat');
+    } else {
+      if (panel === 'scoreboard') setShowScoreboard(s => !s);
+      if (panel === 'log')        setShowLog(s => !s);
+      if (panel === 'chat')       setShowChat(s => !s);
+    }
+  }
 
   const {
     gameState,
@@ -276,7 +290,7 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
           {/* Scoreboard toggle */}
           <button
             className={`game-header__panel-btn ${showScoreboard ? 'game-header__panel-btn--active' : ''}`}
-            onClick={() => setShowScoreboard(s => !s)}
+            onClick={() => openPanel('scoreboard')}
             title="Scoreboard"
             aria-label="Toggle scoreboard"
           >
@@ -285,7 +299,7 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
           {/* Action log toggle */}
           <button
             className={`game-header__panel-btn ${showLog ? 'game-header__panel-btn--active' : ''}`}
-            onClick={() => setShowLog(s => !s)}
+            onClick={() => openPanel('log')}
             title="Action log"
             aria-label="Toggle action log"
           >
@@ -294,7 +308,7 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
           {/* Chat toggle with unread badge */}
           <button
             className={`game-header__panel-btn ${showChat ? 'game-header__panel-btn--active' : ''}`}
-            onClick={() => setShowChat(s => !s)}
+            onClick={() => openPanel('chat')}
             title="Chat"
             aria-label="Toggle chat"
           >
@@ -424,13 +438,44 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
         {(showScoreboard || showChat || showLog) && (
           <div className={`game-area__sidebar ${isMobile ? 'game-area__sidebar--overlay' : ''}`}>
             {isMobile && (
-              <button
-                className="sidebar-close-btn"
-                onClick={() => { setShowScoreboard(false); setShowChat(false); setShowLog(false); }}
-                aria-label="Close panel"
-              >
-                ✕
-              </button>
+              <>
+                <button
+                  className="sidebar-close-btn"
+                  onClick={() => { setShowScoreboard(false); setShowChat(false); setShowLog(false); }}
+                  aria-label="Close panel"
+                >
+                  ✕
+                </button>
+                <div className="sidebar-tabs" role="tablist">
+                  <button
+                    role="tab"
+                    aria-selected={showScoreboard}
+                    className={`sidebar-tab ${showScoreboard ? 'sidebar-tab--active' : ''}`}
+                    onClick={() => openPanel('scoreboard')}
+                  >
+                    Scoreboard
+                  </button>
+                  <button
+                    role="tab"
+                    aria-selected={showLog}
+                    className={`sidebar-tab ${showLog ? 'sidebar-tab--active' : ''}`}
+                    onClick={() => openPanel('log')}
+                  >
+                    Log
+                  </button>
+                  <button
+                    role="tab"
+                    aria-selected={showChat}
+                    className={`sidebar-tab ${showChat ? 'sidebar-tab--active' : ''}`}
+                    onClick={() => openPanel('chat')}
+                  >
+                    Chat
+                    {unreadChat > 0 && (
+                      <span className="sidebar-tab__badge">{unreadChat > 9 ? '9+' : unreadChat}</span>
+                    )}
+                  </button>
+                </div>
+              </>
             )}
 
             {/* Scoreboard section */}

@@ -274,3 +274,52 @@
   z-index: 3;
   letter-spacing: 0;
 }
+
+/* ── Mobile sizing ───────────────────────────────────────────────────────── */
+
+@media (max-width: 768px) {
+  .player-seat {
+    min-width: 96px;
+    padding: 6px 8px 8px;
+    gap: 2px;
+  }
+
+  .player-seat__avatar {
+    width: 30px;
+    height: 30px;
+    font-size: 0.85rem;
+    top: -15px;
+  }
+
+  .player-seat__info { margin-top: 13px; }
+  .player-seat__name { max-width: 84px; font-size: var(--fs-xs); }
+  .player-seat__chips { font-size: 0.82rem; }
+  .player-seat__bet { font-size: 0.66rem; }
+
+  .dealer-button {
+    width: 20px; height: 20px; font-size: 0.7rem;
+    top: -10px; right: -6px;
+  }
+
+  .player-seat__cards--fan > * + * {
+    margin-left: -10px;
+  }
+}
+
+@media (max-width: 480px) {
+  .player-seat {
+    min-width: 82px;
+    padding: 5px 6px 7px;
+  }
+
+  .player-seat__avatar {
+    width: 26px;
+    height: 26px;
+    font-size: 0.78rem;
+    top: -13px;
+  }
+
+  .player-seat__info { margin-top: 11px; }
+  .player-seat__name { max-width: 70px; }
+  .player-seat__last-action { font-size: 0.62rem; padding: 1px 6px; }
+}

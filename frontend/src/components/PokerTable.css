@@ -84,6 +84,29 @@
       0 12px 28px rgba(0, 0, 0, 0.55);
   }
   .table-felt::before { inset: 9px; border-radius: 111px; }
+
+  .table-centre { gap: var(--sp-2); min-width: 140px; }
+  .community-cards { gap: 4px; padding: 5px; }
+}
+
+@media (max-width: 480px) {
+  .table-felt {
+    margin: var(--sp-2);
+    min-height: 280px;
+    border-radius: 90px;
+    box-shadow:
+      inset 0 0 0 2px var(--brass-deep),
+      inset 0 0 0 3px rgba(0, 0, 0, 0.5),
+      inset 0 0 0 6px var(--rail),
+      inset 0 0 0 7px rgba(0, 0, 0, 0.6),
+      inset 0 0 40px rgba(0, 0, 0, 0.5),
+      0 8px 20px rgba(0, 0, 0, 0.55);
+  }
+  .table-felt::before { inset: 6px; border-radius: 84px; }
+  .table-felt::after  { inset: 30px; }
+
+  .table-centre { min-width: 110px; }
+  .stage-label { font-size: 0.72rem; }
 }
 
 /* ── Seat anchors ────────────────────────────────────────────────────────── */
