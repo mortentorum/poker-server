@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ActionType, ChatMessage, DealerChoiceRequest, GameState, HandResultMessage, InboundMessage, OutboundMessage, ScoreEntry } from '../types/game';
+import type { ActionLogItem, ActionType, ChatMessage, DealerChoiceRequest, GameState, HandResultMessage, InboundMessage, OutboundMessage, ScoreEntry } from '../types/game';
 
 const RECONNECT_DELAY_MS = 3000;
 
@@ -15,6 +15,7 @@ interface UseWebSocketResult {
   error: string | null;
   lastHandResult: HandResultMessage | null;
   chatMessages: ChatMessage[];
+  actionLog: ActionLogItem[];
   sendAction: (action: ActionType, amount?: number) => void;
   startHand: () => void;
   sendRebuy: () => void;
@@ -41,6 +42,7 @@ export function useWebSocket(roomId: string): UseWebSocketResult {
   const [error, setError] = useState<string | null>(null);
   const [lastHandResult, setLastHandResult] = useState<HandResultMessage | null>(null);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [actionLog, setActionLog] = useState<ActionLogItem[]>([]);
 
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -122,6 +124,26 @@ export function useWebSocket(roomId: string): UseWebSocketResult {
             deadlineMs: msg.deadlineMs,
           });
           break;
+        case 'ACTION_EVENT':
+          setActionLog(prev => [...prev, { kind: 'action', event: {
+            handNumber: msg.handNumber,
+            stage: msg.stage,
+            playerId: msg.playerId,
+            playerName: msg.playerName,
+            action: msg.action,
+            amount: msg.amount,
+            potAfter: msg.potAfter,
+            streetBetAfter: msg.streetBetAfter,
+            timestamp: msg.timestamp,
+          }}]);
+          break;
+        case 'HAND_WIN_EVENT':
+          setActionLog(prev => [...prev, { kind: 'win', event: {
+            handNumber: msg.handNumber,
+            winners: msg.winners,
+            timestamp: msg.timestamp,
+          }}]);
+          break;
       }
     };
 
@@ -186,7 +208,7 @@ export function useWebSocket(roomId: string): UseWebSocketResult {
   return {
     gameState, connectedPlayers, scoreboard, roomName, hostPlayerId,
     nextDealerPlayerId, dealerChoiceRequest,
-    connected, error, lastHandResult, chatMessages,
+    connected, error, lastHandResult, chatMessages, actionLog,
     sendAction, startHand, sendRebuy, assignHost, sendChat, selectVariant,
   };
 }

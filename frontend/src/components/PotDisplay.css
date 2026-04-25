@@ -1,21 +1,35 @@
+/* ── Pot — displayed as a brass-framed chip above the community cards ───── */
+
 .pot-display {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 6px 14px;
-  background: rgba(0, 0, 0, 0.45);
-  border-radius: 20px;
-  color: #f5d060;
+  align-items: baseline;
+  gap: var(--sp-2);
+  padding: 6px 18px;
+  border-radius: var(--r-pill);
+  background:
+    linear-gradient(180deg, rgba(18, 40, 26, 0.85), rgba(8, 20, 13, 0.9));
+  border: 1px solid var(--panel-border-hi);
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
 .pot-display__label {
-  font-size: 0.65rem;
-  letter-spacing: 0.1em;
-  opacity: 0.8;
+  font-family: var(--font-sans);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: var(--tracking-wider);
+  text-transform: uppercase;
+  color: var(--brass-soft);
+  opacity: 0.85;
 }
 
 .pot-display__amount {
-  font-size: 1.1rem;
-  font-weight: bold;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--fs-xl);
+  color: var(--brass-pale);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--tracking-tight);
+  line-height: 1;
 }

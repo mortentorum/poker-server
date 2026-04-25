@@ -1,9 +1,15 @@
+/* ── Star layout (for the Star variant) ──────────────────────────────────── */
+
 .star-board {
   display: grid;
   grid-template-columns: repeat(3, auto);
   grid-template-rows: repeat(3, auto);
-  gap: 6px; /* overridden by inline style when scaled */
+  gap: var(--sp-2); /* overridden by inline style when scaled */
   justify-content: center;
+  padding: var(--sp-2);
+  border-radius: var(--r-md);
+  background: rgba(0, 0, 0, 0.15);
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.35);
 }
 
 .star-board__cell {
@@ -13,5 +19,5 @@
 }
 
 .star-board__cell--empty {
-  opacity: 0.4;
+  opacity: 0.35;
 }

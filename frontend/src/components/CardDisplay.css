@@ -1,52 +1,144 @@
-/* ── Card dimensions — edit these two variables to resize all cards ─────────── */
+/* ── Playing card — parchment stock with corner indices ─────────────────── */
+
 :root {
   --card-w: 52px;
   --card-h: 74px;
 }
 
 .card {
+  position: relative;
   width: var(--card-w);
   height: var(--card-h);
-  border-radius: 6px;
-  border: 1px solid #ccc;
+  border-radius: var(--r-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-weight: 600;
+  overflow: hidden;
+}
+
+/* ── Face (parchment) ────────────────────────────────────────────────────── */
+
+.card--face {
+  background:
+    radial-gradient(ellipse at 30% 20%, #fff9e9 0%, var(--parchment) 40%, var(--parchment-edge) 100%);
+  border: 1px solid rgba(30, 25, 15, 0.35);
+  box-shadow:
+    var(--shadow-card),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.6),
+    inset 0 -2px 6px rgba(0, 0, 0, 0.08);
+}
+
+/* Subtle paper grain */
+.card--face::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0.18;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='p'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.3  0 0 0 0 0.25  0 0 0 0 0.15  0 0 0 0.5 0'/></filter><rect width='100%' height='100%' filter='url(%23p)'/></svg>");
+  background-size: 120px 120px;
+}
+
+/* ── Suit colors ─────────────────────────────────────────────────────────── */
+
+.card--red   { color: var(--suit-red); }
+.card--black { color: var(--suit-black); }
+.card--blue  { color: var(--suit-blue); }
+.card--green { color: var(--suit-green); }
+
+/* ── Card back — brass-framed emerald diamond pattern ───────────────────── */
+
+.card--back {
+  background:
+    /* Brass inner frame */
+    linear-gradient(#0e2418, #0e2418) padding-box,
+    /* Diamond pattern */
+    repeating-linear-gradient(
+      45deg,
+      #174a2c 0px,
+      #174a2c 6px,
+      #0b241a 6px,
+      #0b241a 12px
+    );
+  border: 1px solid var(--brass-deep);
+  box-shadow:
+    var(--shadow-card),
+    inset 0 0 0 2px #0e2418,
+    inset 0 0 0 3px var(--brass-deep),
+    inset 0 0 0 4px #0e2418;
+  position: relative;
+}
+
+.card--back::after {
+  content: '♠';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  color: var(--brass-deep);
+  font-size: 1.3em;
+  opacity: 0.8;
+}
+
+/* ── Corner indices ──────────────────────────────────────────────────────── */
+
+.card__corner {
+  position: absolute;
   display: flex;
   flex-direction: column;
   align-items: center;
+  line-height: 1;
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.card__corner--tl {
+  top: 3px;
+  left: 5px;
+}
+
+.card__corner--br {
+  bottom: 3px;
+  right: 5px;
+  transform: rotate(180deg);
+}
+
+.card__corner .card__rank {
+  font-size: 0.72em;
+}
+
+.card__corner .card__suit {
+  font-size: 0.62em;
+  margin-top: 1px;
+}
+
+/* ── Center pip (large suit glyph) ───────────────────────────────────────── */
+
+.card__center {
+  display: flex;
+  align-items: center;
   justify-content: center;
-  font-weight: bold;
-  flex-shrink: 0;
-}
-
-.card--face {
-  background: #fff;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
-}
-
-/* ── Standard two-colour ─────────────────────────────────────────────────────── */
-.card--red   { color: #c0392b; }
-.card--black { color: #1a1a1a; }
-
-/* ── Four-colour extras ──────────────────────────────────────────────────────── */
-.card--blue  { color: #1a6ab5; }
-.card--green { color: #2e7d32; }
-
-.card--back {
-  background: repeating-linear-gradient(
-    45deg,
-    #1a4a8a,
-    #1a4a8a 4px,
-    #1255aa 4px,
-    #1255aa 8px
-  );
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
-}
-
-.card__rank {
-  font-size: 1.1rem;
+  font-size: 1.55em;
   line-height: 1;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.15));
 }
 
-.card__suit {
-  font-size: 1.2rem;
-  line-height: 1;
+/* Tiny-card compact mode: corners hidden (they'd be illegible) */
+.card--compact .card__corner {
+  display: none;
 }
+
+.card--compact .card__center {
+  /* Show rank+suit stacked, like before, when no corners */
+  flex-direction: column;
+  font-size: 1em;
+  gap: 1px;
+}
+
+.card--compact .card__center .card__rank { font-size: 1.05em; font-weight: 700; }
+.card--compact .card__center .card__suit { font-size: 1.15em; }

@@ -1,16 +1,14 @@
+/* ── Scoreboard — chip counts + host controls ─────────────────────────────── */
+
 .scoreboard {
-  padding: 14px 16px;
+  padding: var(--sp-3) var(--sp-4);
   height: 100%;
   box-sizing: border-box;
 }
 
 .scoreboard__title {
-  font-size: 0.8rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.5);
-  margin: 0 0 10px;
+  /* Intentionally hidden — the sidebar-section header already shows "Scoreboard". */
+  display: none;
 }
 
 .scoreboard__table {
@@ -19,48 +17,71 @@
 }
 
 .scoreboard__th {
-  font-size: 0.72rem;
-  font-weight: 600;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 500;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: rgba(255, 255, 255, 0.4);
-  padding: 0 6px 6px;
+  letter-spacing: 0.14em;
+  color: var(--cream-muted);
+  padding: 0 var(--sp-2) var(--sp-2);
   text-align: left;
+  opacity: 0.85;
 }
 
 .scoreboard__th--num,
 .scoreboard__td--num {
   text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .scoreboard__th--action,
 .scoreboard__td--action {
   text-align: right;
-  width: 70px;
+  width: 80px;
 }
 
 .scoreboard__row {
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-top: 1px solid rgba(201, 161, 74, 0.07);
+  transition: background var(--dur-fast) var(--ease);
+}
+
+.scoreboard__row:hover {
+  background: rgba(201, 161, 74, 0.04);
 }
 
 .scoreboard__row--me {
-  color: #ffd700;
+  color: var(--brass-soft);
+}
+
+.scoreboard__row--me .scoreboard__td {
+  background: linear-gradient(90deg,
+    rgba(201, 161, 74, 0.08) 0%,
+    rgba(201, 161, 74, 0.02) 100%);
+  box-shadow: inset 2px 0 0 var(--brass);
 }
 
 .scoreboard__row--away {
-  opacity: 0.5;
+  opacity: 0.55;
 }
 
 .scoreboard__td {
-  font-size: 0.9rem;
-  padding: 6px 6px;
+  font-size: var(--fs-sm);
+  padding: var(--sp-2) var(--sp-2);
   vertical-align: middle;
+  color: var(--cream);
+}
+
+.scoreboard__td--num {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 0.95rem;
 }
 
 .scoreboard__td--name {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
+  font-weight: 500;
 }
 
 .scoreboard__dot {
@@ -69,55 +90,97 @@
   height: 7px;
   border-radius: 50%;
   flex-shrink: 0;
+  box-shadow: 0 0 6px currentColor;
 }
 
-.scoreboard__dot--on  { background: #4caf50; }
-.scoreboard__dot--off { background: #f44336; }
+.scoreboard__dot--on  { background: var(--jade); color: var(--jade); }
+.scoreboard__dot--off { background: var(--alert); color: var(--alert); opacity: 0.7; box-shadow: none; }
 
 .scoreboard__you {
-  font-size: 0.75rem;
-  color: rgba(255, 215, 0, 0.6);
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 0.72rem;
+  color: var(--brass-soft);
+  opacity: 0.75;
 }
 
-.scoreboard__net--pos { color: #4caf50; }
-.scoreboard__net--neg { color: #f44336; }
+.scoreboard__net--pos { color: var(--jade-soft); }
+.scoreboard__net--neg { color: var(--alert-soft); }
 
 .scoreboard__rebuy-btn {
-  background: #2e7d32;
-  color: #fff;
-  border: none;
-  border-radius: 4px;
-  padding: 3px 10px;
-  font-size: 0.8rem;
+  background: linear-gradient(180deg, var(--jade-soft), var(--jade));
+  color: var(--ink);
+  border: 1px solid #2a4a36;
+  border-radius: var(--r-pill);
+  padding: 3px 11px;
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: 0.75rem;
+  letter-spacing: 0.02em;
   cursor: pointer;
-  transition: background 0.15s;
+  transition: filter var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 2px 4px rgba(0, 0, 0, 0.3);
 }
 
 .scoreboard__rebuy-btn:hover {
-  background: #388e3c;
+  filter: brightness(1.08);
+  transform: translateY(-1px);
 }
 
 .scoreboard__host-badge {
-  color: #f5d060;
-  font-size: 0.75rem;
-  margin-left: 5px;
+  color: var(--brass-soft);
+  font-size: 0.78rem;
+  margin-left: 4px;
   vertical-align: middle;
-  title: 'Host';
+  text-shadow: 0 0 8px var(--brass-glow-soft);
 }
 
 .scoreboard__make-host-btn {
   background: transparent;
-  color: #aaa;
-  border: 1px solid #555;
-  border-radius: 4px;
-  padding: 2px 7px;
-  font-size: 0.75rem;
+  color: var(--cream-muted);
+  border: 1px solid rgba(201, 161, 74, 0.25);
+  border-radius: var(--r-pill);
+  padding: 2px 8px;
+  font-family: var(--font-sans);
+  font-size: 0.7rem;
+  letter-spacing: 0.02em;
   cursor: pointer;
-  transition: color 0.15s, border-color 0.15s;
+  transition: color var(--dur-fast) var(--ease),
+              border-color var(--dur-fast) var(--ease),
+              background var(--dur-fast) var(--ease);
   white-space: nowrap;
 }
 
 .scoreboard__make-host-btn:hover {
-  color: #f5d060;
-  border-color: #f5d060;
+  color: var(--brass-soft);
+  border-color: var(--brass);
+  background: rgba(201, 161, 74, 0.08);
+}
+
+/* ── Mobile: shrink paddings, drop the Net column width ──────────────────── */
+
+@media (max-width: 768px) {
+  .scoreboard {
+    padding: var(--sp-2) var(--sp-3);
+  }
+
+  .scoreboard__td {
+    font-size: var(--fs-xs);
+    padding: 6px 4px;
+  }
+
+  .scoreboard__td--num {
+    font-size: 0.85rem;
+  }
+
+  .scoreboard__th--action,
+  .scoreboard__td--action {
+    width: 64px;
+  }
+
+  .scoreboard__make-host-btn,
+  .scoreboard__rebuy-btn {
+    font-size: 0.65rem;
+    padding: 2px 7px;
+  }
 }

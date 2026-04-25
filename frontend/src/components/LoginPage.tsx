@@ -45,7 +45,7 @@ export default function LoginPage({ onRegister }: Props) {
   return (
     <div className="auth-page">
       <div className="auth-card">
-        <h1 className="auth-title">♠ Poker</h1>
+        <h1 className="auth-title">♠ Alldilus Poker</h1>
         <h2 className="auth-subtitle">Sign in</h2>
 
         <form onSubmit={handleSubmit} className="auth-form">

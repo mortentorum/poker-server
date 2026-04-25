@@ -1,49 +1,81 @@
+/* ── NavBar — top chrome on lobby/scoreboard/admin pages ──────────────────── */
+
 .navbar {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  padding: 0 1.25rem;
-  height: 48px;
-  background: #152a1e;
-  border-bottom: 1px solid #2d5a3d;
+  gap: var(--sp-3);
+  padding: 0 var(--sp-4);
+  height: 52px;
+  background: linear-gradient(180deg,
+    rgba(10, 24, 15, 0.96) 0%,
+    rgba(6, 16, 10, 0.98) 100%);
+  border-bottom: 1px solid var(--panel-border);
+  box-shadow:
+    0 1px 0 rgba(201, 161, 74, 0.06),
+    0 4px 16px rgba(0, 0, 0, 0.4);
   flex-shrink: 0;
+  position: relative;
+  z-index: 50;
 }
 
 .navbar__brand {
-  font-size: 1.1rem;
-  font-weight: 700;
-  color: #e8d5a3;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 600;
+  font-size: 1.25rem;
+  color: var(--brass-soft);
   letter-spacing: 0.04em;
-  margin-right: 0.5rem;
+  margin-right: var(--sp-3);
+  text-shadow: 0 0 12px var(--brass-glow-soft);
+  user-select: none;
+}
+
+.navbar__brand::first-letter {
+  /* Spade glyph stays at proper size */
+  font-size: 1.05em;
+  color: var(--brass);
 }
 
 .navbar__links {
   display: flex;
-  gap: 0.25rem;
+  gap: 2px;
   flex: 1;
 }
 
 .navbar__link {
   background: none;
-  border: none;
-  color: #8ba87a;
+  border: 1px solid transparent;
+  color: var(--cream-muted);
   cursor: pointer;
-  font-size: 0.875rem;
-  padding: 0.35rem 0.75rem;
-  border-radius: 5px;
-  transition: background 0.12s, color 0.12s;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  padding: 6px 14px;
+  border-radius: var(--r-pill);
+  transition:
+    background var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
 }
 
 .navbar__link:hover {
-  background: #1e3d28;
-  color: #c8e6b4;
+  background: rgba(201, 161, 74, 0.08);
+  color: var(--cream);
+  border-color: rgba(201, 161, 74, 0.18);
 }
 
 .navbar__link--active {
-  background: #1e3d28;
-  color: #e8d5a3;
-  font-weight: 600;
+  background: linear-gradient(180deg,
+    rgba(201, 161, 74, 0.18) 0%,
+    rgba(201, 161, 74, 0.06) 100%);
+  color: var(--brass-soft);
+  border-color: var(--brass);
+  box-shadow: 0 0 12px var(--brass-glow-soft);
 }
+
+/* ── User dropdown ───────────────────────────────────────────────────────── */
 
 .navbar__user {
   position: relative;
@@ -52,61 +84,75 @@
 .navbar__user-btn {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  background: none;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  padding: 0.25rem 0.5rem;
+  gap: 8px;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(201, 161, 74, 0.18);
+  border-radius: var(--r-pill);
+  padding: 5px 12px;
   cursor: pointer;
-  transition: background 0.12s, border-color 0.12s;
-  color: inherit;
+  color: var(--cream);
+  font-family: var(--font-sans);
+  transition:
+    background var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
 }
 
 .navbar__user-btn:hover,
 .navbar__user-btn--open {
-  background: #1e3d28;
-  border-color: #2d5a3d;
+  background: rgba(201, 161, 74, 0.08);
+  border-color: var(--brass);
 }
 
 .navbar__username {
-  font-size: 0.875rem;
-  color: #aac895;
+  font-size: 0.85rem;
+  color: var(--cream);
+  letter-spacing: 0;
 }
 
 .navbar__guest-tag {
-  color: #6d8a60;
-  font-size: 0.8rem;
+  color: var(--cream-muted);
+  font-size: 0.78rem;
+  font-style: italic;
   font-weight: 400;
 }
 
 .navbar__role-badge {
-  background: #b8860b;
-  color: #fff;
-  font-size: 0.7rem;
-  padding: 0.1rem 0.45rem;
-  border-radius: 4px;
-  font-weight: 600;
+  background: linear-gradient(180deg, var(--brass-soft) 0%, var(--brass) 60%, var(--brass-deep) 100%);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  padding: 2px 7px;
+  border-radius: var(--r-sm);
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.12em;
+  border: 1px solid #5a4218;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
 }
 
 .navbar__chevron {
-  font-size: 0.65rem;
-  color: #6d8a60;
-  margin-left: 0.1rem;
+  font-size: 0.7rem;
+  color: var(--brass-soft);
+  margin-left: 2px;
+  opacity: 0.7;
 }
 
 .navbar__dropdown {
   position: absolute;
-  top: calc(100% + 6px);
+  top: calc(100% + 8px);
   right: 0;
-  background: #1e3d28;
-  border: 1px solid #2d5a3d;
-  border-radius: 8px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
-  min-width: 160px;
+  background: linear-gradient(180deg,
+    rgba(14, 36, 24, 0.98) 0%,
+    rgba(6, 18, 12, 0.99) 100%);
+  border: 1px solid var(--panel-border-hi);
+  border-radius: var(--r-md);
+  box-shadow:
+    var(--shadow-panel),
+    inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  min-width: 180px;
   overflow: hidden;
   z-index: 200;
+  padding: 4px;
 }
 
 .navbar__dropdown-item {
@@ -114,23 +160,55 @@
   width: 100%;
   background: none;
   border: none;
-  padding: 0.6rem 1rem;
+  padding: 8px 12px;
   text-align: left;
-  font-size: 0.875rem;
-  color: #aac895;
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+  color: var(--cream);
   cursor: pointer;
-  transition: background 0.1s;
+  border-radius: var(--r-sm);
+  transition: background var(--dur-fast) var(--ease),
+              color var(--dur-fast) var(--ease);
 }
 
 .navbar__dropdown-item:hover {
-  background: #2a5038;
+  background: rgba(201, 161, 74, 0.1);
+  color: var(--brass-soft);
 }
 
 .navbar__dropdown-item--danger {
-  color: #c08080;
+  color: var(--alert-soft);
 }
 
 .navbar__dropdown-item--danger:hover {
-  background: rgba(160, 64, 64, 0.2);
-  color: #e88a8a;
+  background: rgba(208, 96, 80, 0.14);
+  color: #f0a09a;
+}
+
+/* ── Mobile ──────────────────────────────────────────────────────────────── */
+
+@media (max-width: 768px) {
+  .navbar {
+    padding: 0 var(--sp-3);
+    gap: var(--sp-2);
+    height: 48px;
+  }
+
+  .navbar__brand {
+    font-size: 1.1rem;
+    margin-right: var(--sp-2);
+  }
+
+  .navbar__link {
+    padding: 5px 9px;
+    font-size: 0.66rem;
+    letter-spacing: 0.1em;
+  }
+
+  .navbar__username {
+    max-width: 100px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }

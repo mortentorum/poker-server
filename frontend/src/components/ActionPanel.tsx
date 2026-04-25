@@ -12,6 +12,8 @@ interface Props {
 export default function ActionPanel({ gameState, myId, onAction }: Props) {
   const [showRaise, setShowRaise] = useState(false);
   const [mySecondsLeft, setMySecondsLeft] = useState(0);
+  const [otherSecondsLeft, setOtherSecondsLeft] = useState(0);
+  const [otherTotalMs, setOtherTotalMs] = useState(0);
 
   const isMyTurn = gameState.currentPlayerId === myId;
   const validActions = gameState.validActions;
@@ -41,6 +43,17 @@ export default function ActionPanel({ gameState, myId, onAction }: Props) {
     const id = setInterval(tick, 250);
     return () => clearInterval(id);
   }, [deadline]);
+
+  // Countdown for another player's turn (drives the waiting-state indicator)
+  const otherDeadline = !isMyTurn ? gameState.actionDeadlineMs : 0;
+  useEffect(() => {
+    if (!otherDeadline) { setOtherSecondsLeft(0); setOtherTotalMs(0); return; }
+    setOtherTotalMs(otherDeadline - Date.now());
+    const tick = () => setOtherSecondsLeft(Math.max(0, Math.ceil((otherDeadline - Date.now()) / 1000)));
+    tick();
+    const id = setInterval(tick, 250);
+    return () => clearInterval(id);
+  }, [otherDeadline]);
 
   // ── Keyboard shortcuts ───────────────────────────────────────────────────────
   useEffect(() => {
@@ -80,20 +93,48 @@ export default function ActionPanel({ gameState, myId, onAction }: Props) {
     return () => window.removeEventListener('keydown', handleKey);
   }, [isMyTurn, showRaise, validActions, onAction]);
 
+  // ── Waiting state (not my turn): same reserved height, different content ──
   if (!isMyTurn) {
     const waitingFor = gameState.players.find(p => p.id === gameState.currentPlayerId);
+    // Progress fraction of other player's timer (fills from empty → full as time runs out,
+    // inverted so bar drains). 1 = full time left, 0 = expired.
+    const timerFrac = otherTotalMs > 0
+      ? Math.max(0, Math.min(1, (gameState.actionDeadlineMs - Date.now()) / otherTotalMs))
+      : 0;
+
     return (
       <div className="action-panel action-panel--waiting">
-        {waitingFor
-          ? <span>Waiting for <strong>{waitingFor.name}</strong>…</span>
-          : <span>Waiting…</span>}
+        <div className="action-panel__waiting-inner">
+          <span className="action-panel__pulse" aria-hidden="true">
+            <span></span><span></span><span></span>
+          </span>
+          {waitingFor ? (
+            <span className="action-panel__waiting-text">
+              Waiting for <strong>{waitingFor.name}</strong>
+              {otherSecondsLeft > 0 && (
+                <>
+                  <span className="action-panel__sep">·</span>
+                  <span className="action-panel__waiting-timer tabular">{otherSecondsLeft}s</span>
+                </>
+              )}
+            </span>
+          ) : (
+            <span className="action-panel__waiting-text">Waiting…</span>
+          )}
+        </div>
+        {timerFrac > 0 && (
+          <span
+            className="action-panel__waiting-bar"
+            style={{ width: `${timerFrac * 100}%` }}
+          />
+        )}
       </div>
     );
   }
 
   if (showRaise) {
     return (
-      <div className="action-panel">
+      <div className="action-panel action-panel--slider">
         <RaiseSlider
           minRaise={minRaise}
           maxRaise={maxRaise}
@@ -108,35 +149,44 @@ export default function ActionPanel({ gameState, myId, onAction }: Props) {
   }
 
   return (
-    <div className="action-panel">
+    <div className="action-panel action-panel--active">
       {mySecondsLeft > 0 && (
-        <span className="action-panel__timer">Your turn: {mySecondsLeft}s</span>
+        <span className="action-panel__my-timer tabular">{mySecondsLeft}s</span>
       )}
-      {validActions.includes('FOLD') && (
-        <button className="action-btn action-btn--fold" onClick={() => onAction('FOLD')}>
-          Fold <kbd>F</kbd>
-        </button>
-      )}
-      {validActions.includes('CHECK') && (
-        <button className="action-btn action-btn--check" onClick={() => onAction('CHECK')}>
-          Check <kbd>C</kbd>
-        </button>
-      )}
-      {validActions.includes('CALL') && (
-        <button className="action-btn action-btn--call" onClick={() => onAction('CALL')}>
-          Call ({callAmount}) <kbd>C</kbd>
-        </button>
-      )}
-      {validActions.includes('RAISE') && (
-        <button className="action-btn action-btn--raise" onClick={() => setShowRaise(true)}>
-          {raiseLabel} <kbd>{isFirstBet ? 'B' : 'R'}</kbd>
-        </button>
-      )}
-      {validActions.includes('ALL_IN') && (
-        <button className="action-btn action-btn--allin" onClick={() => onAction('ALL_IN')}>
-          All-in ({myChips}) <kbd>A</kbd>
-        </button>
-      )}
+      <div className="action-panel__buttons">
+        {validActions.includes('FOLD') && (
+          <button className="action-btn action-btn--fold" onClick={() => onAction('FOLD')}>
+            <span className="action-btn__label">Fold</span>
+            <kbd>F</kbd>
+          </button>
+        )}
+        {validActions.includes('CHECK') && (
+          <button className="action-btn action-btn--check" onClick={() => onAction('CHECK')}>
+            <span className="action-btn__label">Check</span>
+            <kbd>C</kbd>
+          </button>
+        )}
+        {validActions.includes('CALL') && (
+          <button className="action-btn action-btn--call" onClick={() => onAction('CALL')}>
+            <span className="action-btn__label">Call</span>
+            <span className="action-btn__amount tabular">{callAmount}</span>
+            <kbd>C</kbd>
+          </button>
+        )}
+        {validActions.includes('RAISE') && (
+          <button className="action-btn action-btn--raise" onClick={() => setShowRaise(true)}>
+            <span className="action-btn__label">{raiseLabel}</span>
+            <kbd>{isFirstBet ? 'B' : 'R'}</kbd>
+          </button>
+        )}
+        {validActions.includes('ALL_IN') && (
+          <button className="action-btn action-btn--allin" onClick={() => onAction('ALL_IN')}>
+            <span className="action-btn__label">All-in</span>
+            <span className="action-btn__amount tabular">{myChips}</span>
+            <kbd>A</kbd>
+          </button>
+        )}
+      </div>
     </div>
   );
 }

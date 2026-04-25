@@ -90,9 +90,14 @@ export default function PlayerSeat({
     return null;
   };
 
+  // Avatar initial — first letter of the display name, uppercased.
+  const initial = (player.name?.trim()[0] ?? '?').toUpperCase();
+
   return (
     <div className={classes}>
       {isDealer && <span className="dealer-button">D</span>}
+
+      <span className="player-seat__avatar" aria-hidden="true">{initial}</span>
 
       <div className="player-seat__info">
         <span className="player-seat__name-row">
@@ -102,9 +107,6 @@ export default function PlayerSeat({
           <span className="player-seat__name">{player.name}{isMe ? ' (you)' : ''}</span>
         </span>
         <span className="player-seat__chips">{player.chips} chips</span>
-        {player.currentBet > 0 && (
-          <span className="player-seat__bet">bet: {player.currentBet}</span>
-        )}
       </div>
 
       {/* Turn timer bar */}

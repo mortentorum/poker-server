@@ -31,13 +31,19 @@ const FOUR_COLOR: Record<string, string> = {
   CLUBS: 'card--green', DIAMONDS: 'card--blue', HEARTS: 'card--red', SPADES: 'card--black',
 };
 
+/**
+ * Corner indices become illegible at small scales. Below this threshold we
+ * render the compact (stacked rank+suit centered) layout instead.
+ */
+const COMPACT_THRESHOLD = 0.72;
+
 export default function CardDisplay({ card, faceDown = false, fourColor = false, scale }: Props) {
   const s = scale ?? 1.0;
   const sizeStyle = s !== 1.0 ? {
     width:        `${Math.round(52 * s)}px`,
     height:       `${Math.round(74 * s)}px`,
     fontSize:     `${s}em`,
-    borderRadius: `${Math.round(6 * s)}px`,
+    borderRadius: `${Math.round(4 * s)}px`,
   } : undefined;
 
   if (faceDown || !card) {
@@ -48,11 +54,33 @@ export default function CardDisplay({ card, faceDown = false, fourColor = false,
   const suit     = SUIT_SYMBOL[card.suit] ?? card.suit;
   const colorMap = fourColor ? FOUR_COLOR : STANDARD_COLOR;
   const colorCls = colorMap[card.suit] ?? 'card--black';
+  const compact  = s < COMPACT_THRESHOLD;
+  const compactCls = compact ? 'card--compact' : '';
 
   return (
-    <div className={`card card--face ${colorCls}`} style={sizeStyle}>
-      <span className="card__rank">{rank}</span>
-      <span className="card__suit">{suit}</span>
+    <div className={`card card--face ${colorCls} ${compactCls}`} style={sizeStyle}>
+      {!compact && (
+        <>
+          <span className="card__corner card__corner--tl">
+            <span className="card__rank">{rank}</span>
+            <span className="card__suit">{suit}</span>
+          </span>
+          <span className="card__corner card__corner--br">
+            <span className="card__rank">{rank}</span>
+            <span className="card__suit">{suit}</span>
+          </span>
+        </>
+      )}
+      <span className="card__center">
+        {compact ? (
+          <>
+            <span className="card__rank">{rank}</span>
+            <span className="card__suit">{suit}</span>
+          </>
+        ) : (
+          <span className="card__suit">{suit}</span>
+        )}
+      </span>
     </div>
   );
 }

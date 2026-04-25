@@ -9,16 +9,45 @@ html, body, #root {
 }
 
 body {
-  background: #0f2318;
-  color: #e8e8e8;
-  font-family: system-ui, -apple-system, sans-serif;
+  /* Base canvas: subtle vignetted dark emerald behind the app */
+  background:
+    radial-gradient(ellipse at 50% 20%, #122a1c 0%, #0a1a11 60%, #060f0a 100%);
+  color: var(--cream);
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
-button {
+button,
+input,
+select,
+textarea {
   font-family: inherit;
+  color: inherit;
 }
 
-input {
-  font-family: inherit;
+/* Selection matches brass accent */
+::selection {
+  background: var(--brass-glow);
+  color: var(--cream);
+}
+
+/* Nicer, subtle scrollbars on the dark surfaces */
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: rgba(201, 161, 74, 0.18);
+  border-radius: var(--r-pill);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(201, 161, 74, 0.35);
+  background-clip: padding-box;
 }

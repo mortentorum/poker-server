@@ -7,6 +7,7 @@ import NavBar from './components/NavBar';
 import PokerTable from './components/PokerTable';
 import Scoreboard from './components/Scoreboard';
 import Chat from './components/Chat';
+import ActionLog from './components/ActionLog';
 import AdminPanel from './components/AdminPanel';
 import { useWebSocket } from './hooks/useWebSocket';
 import { useSettings } from './hooks/useSettings';
@@ -208,8 +209,23 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
   const isMobile = useIsMobile(settings.mobileLayout);
 
   const [showSettings,   setShowSettings]   = useState(false);
-  const [showScoreboard, setShowScoreboard] = useState(true);
+  const [showScoreboard, setShowScoreboard] = useState(() => window.innerWidth > 768);
   const [showChat,       setShowChat]       = useState(false);
+  const [showLog,        setShowLog]        = useState(false);
+
+  // On mobile only one sidebar section is visible at a time. Header buttons + the
+  // in-overlay tab strip both go through this so the panels stay mutually exclusive.
+  function openPanel(panel: 'scoreboard' | 'log' | 'chat') {
+    if (isMobile) {
+      setShowScoreboard(panel === 'scoreboard');
+      setShowLog(panel === 'log');
+      setShowChat(panel === 'chat');
+    } else {
+      if (panel === 'scoreboard') setShowScoreboard(s => !s);
+      if (panel === 'log')        setShowLog(s => !s);
+      if (panel === 'chat')       setShowChat(s => !s);
+    }
+  }
 
   const {
     gameState,
@@ -223,6 +239,7 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
     error,
     lastHandResult,
     chatMessages,
+    actionLog,
     sendAction,
     startHand,
     sendRebuy,
@@ -231,21 +248,15 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
     selectVariant,
   } = useWebSocket(roomId);
 
-  // Track unread chat count when chat is hidden
-  const prevChatLen = useRef(chatMessages.length);
-  const [unreadChat, setUnreadChat] = useState(0);
-
+  // Unread chat count — number of messages received since chat was last open.
+  // Tracked by remembering chatMessages.length at the moment chat was open;
+  // unread is just (current - lastSeen) when chat is closed.
+  const lastSeenChatLen = useRef(chatMessages.length);
   useEffect(() => {
-    if (chatMessages.length > prevChatLen.current && !showChat) {
-      setUnreadChat(u => u + (chatMessages.length - prevChatLen.current));
-    }
-    prevChatLen.current = chatMessages.length;
-  }, [chatMessages.length, showChat]);
+    if (showChat) lastSeenChatLen.current = chatMessages.length;
+  }, [showChat, chatMessages.length]);
 
-  // Clear unread count when chat is opened
-  useEffect(() => {
-    if (showChat) setUnreadChat(0);
-  }, [showChat]);
+  const unreadChat = showChat ? 0 : Math.max(0, chatMessages.length - lastSeenChatLen.current);
 
   const displayName    = roomName !== roomId ? roomName : initialRoomName;
   const handInProgress = gameState !== null &&
@@ -273,17 +284,26 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
           {/* Scoreboard toggle */}
           <button
             className={`game-header__panel-btn ${showScoreboard ? 'game-header__panel-btn--active' : ''}`}
-            onClick={() => setShowScoreboard(s => !s)}
+            onClick={() => openPanel('scoreboard')}
             title="Scoreboard"
             aria-label="Toggle scoreboard"
           >
             ⬜
           </button>
+          {/* Action log toggle */}
+          <button
+            className={`game-header__panel-btn ${showLog ? 'game-header__panel-btn--active' : ''}`}
+            onClick={() => openPanel('log')}
+            title="Action log"
+            aria-label="Toggle action log"
+          >
+            📜
+          </button>
           {/* Chat toggle with unread badge */}
           <button
-            className={`game-header__panel-btn ${showChat ? 'game-header__panel-btn--active' : ''}`}
-            onClick={() => setShowChat(s => !s)}
-            title="Chat"
+            className={`game-header__panel-btn ${showChat ? 'game-header__panel-btn--active' : ''} ${unreadChat > 0 && !showChat ? 'game-header__panel-btn--unread' : ''}`}
+            onClick={() => openPanel('chat')}
+            title={unreadChat > 0 ? `Chat — ${unreadChat} new` : 'Chat'}
             aria-label="Toggle chat"
           >
             💬
@@ -399,6 +419,7 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
               dealerChoiceRequest={dealerChoiceRequest}
               connectedPlayers={connectedPlayers}
               lastHandResult={lastHandResult}
+              actionLog={actionLog}
               settings={settings}
               onAction={sendAction}
               onStartHand={startHand}
@@ -408,16 +429,47 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
         </div>
 
         {/* ── Sidebar (desktop: permanent panels; mobile: overlay) ─────── */}
-        {(showScoreboard || showChat) && (
+        {(showScoreboard || showChat || showLog) && (
           <div className={`game-area__sidebar ${isMobile ? 'game-area__sidebar--overlay' : ''}`}>
             {isMobile && (
-              <button
-                className="sidebar-close-btn"
-                onClick={() => { setShowScoreboard(false); setShowChat(false); }}
-                aria-label="Close panel"
-              >
-                ✕
-              </button>
+              <>
+                <button
+                  className="sidebar-close-btn"
+                  onClick={() => { setShowScoreboard(false); setShowChat(false); setShowLog(false); }}
+                  aria-label="Close panel"
+                >
+                  ✕
+                </button>
+                <div className="sidebar-tabs" role="tablist">
+                  <button
+                    role="tab"
+                    aria-selected={showScoreboard}
+                    className={`sidebar-tab ${showScoreboard ? 'sidebar-tab--active' : ''}`}
+                    onClick={() => openPanel('scoreboard')}
+                  >
+                    Scoreboard
+                  </button>
+                  <button
+                    role="tab"
+                    aria-selected={showLog}
+                    className={`sidebar-tab ${showLog ? 'sidebar-tab--active' : ''}`}
+                    onClick={() => openPanel('log')}
+                  >
+                    Log
+                  </button>
+                  <button
+                    role="tab"
+                    aria-selected={showChat}
+                    className={`sidebar-tab ${showChat ? 'sidebar-tab--active' : ''} ${unreadChat > 0 && !showChat ? 'sidebar-tab--unread' : ''}`}
+                    onClick={() => openPanel('chat')}
+                  >
+                    Chat
+                    {unreadChat > 0 && (
+                      <span className="sidebar-tab__badge">{unreadChat > 9 ? '9+' : unreadChat}</span>
+                    )}
+                  </button>
+                </div>
+              </>
             )}
 
             {/* Scoreboard section */}
@@ -441,6 +493,23 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
                   onRebuy={sendRebuy}
                   onAssignHost={assignHost}
                 />
+              </div>
+            )}
+
+            {/* Action log section */}
+            {showLog && (
+              <div className="sidebar-section sidebar-section--log">
+                {!isMobile && (
+                  <div
+                    className="sidebar-section__header"
+                    onClick={() => setShowLog(false)}
+                    title="Hide action log"
+                  >
+                    <span>Action log</span>
+                    <span className="sidebar-section__toggle">▲</span>
+                  </div>
+                )}
+                <ActionLog items={actionLog} myId={myId} />
               </div>
             )}
 
@@ -468,7 +537,7 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
         )}
 
         {/* Desktop: collapsed section stubs when panels are hidden */}
-        {!isMobile && (!showScoreboard || !showChat) && (
+        {!isMobile && (!showScoreboard || !showLog || !showChat) && (
           <div className="game-area__sidebar-stubs">
             {!showScoreboard && (
               <button
@@ -479,11 +548,20 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
                 Scoreboard ▼
               </button>
             )}
-            {!showChat && (
+            {!showLog && (
               <button
                 className="sidebar-stub"
+                onClick={() => setShowLog(true)}
+                title="Show action log"
+              >
+                Action log ▼
+              </button>
+            )}
+            {!showChat && (
+              <button
+                className={`sidebar-stub ${unreadChat > 0 ? 'sidebar-stub--unread' : ''}`}
                 onClick={() => setShowChat(true)}
-                title="Show chat"
+                title={unreadChat > 0 ? `Show chat — ${unreadChat} new` : 'Show chat'}
               >
                 Chat ▼
                 {unreadChat > 0 && (

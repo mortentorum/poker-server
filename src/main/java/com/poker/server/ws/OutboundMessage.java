@@ -33,6 +33,8 @@ import java.util.Map;
         @JsonSubTypes.Type(value = OutboundMessage.Scoreboard.class,         name = "SCOREBOARD"),
         @JsonSubTypes.Type(value = OutboundMessage.ChatMessage.class,        name = "CHAT_MESSAGE"),
         @JsonSubTypes.Type(value = OutboundMessage.DealerChoiceRequest.class,name = "DEALER_CHOICE_REQUEST"),
+        @JsonSubTypes.Type(value = OutboundMessage.ActionEvent.class,        name = "ACTION_EVENT"),
+        @JsonSubTypes.Type(value = OutboundMessage.HandWinEvent.class,       name = "HAND_WIN_EVENT"),
 })
 public sealed interface OutboundMessage
         permits OutboundMessage.GameState,
@@ -42,7 +44,9 @@ public sealed interface OutboundMessage
                 OutboundMessage.PlayerLeft,
                 OutboundMessage.Scoreboard,
                 OutboundMessage.ChatMessage,
-                OutboundMessage.DealerChoiceRequest {
+                OutboundMessage.DealerChoiceRequest,
+                OutboundMessage.ActionEvent,
+                OutboundMessage.HandWinEvent {
 
     /** Full game state personalised for one player. */
     record GameState(GameStateDto state) implements OutboundMessage {}
@@ -165,4 +169,65 @@ public sealed interface OutboundMessage
      * @param name human-readable name (e.g. "Texas Hold'em")
      */
     record VariantOption(String key, String name) {}
+
+    /**
+     * Broadcast after every accepted player action during a hand.
+     * Drives the round ticker and the full action-log sidebar on the client.
+     *
+     * @param handNumber     hand number within the room (1-based)
+     * @param stage          stage the action happened in (PRE_FLOP / FLOP / TURN / RIVER)
+     * @param playerId       UUID of the acting player
+     * @param playerName     display name of the acting player
+     * @param action         FOLD / CHECK / CALL / RAISE / ALL_IN
+     * @param amount         for RAISE: total bet level the action set; 0 otherwise
+     * @param potAfter       total pot size immediately after the action
+     * @param streetBetAfter street bet level immediately after the action
+     * @param timestamp      epoch milliseconds when the server processed the action
+     */
+    record ActionEvent(
+            int handNumber,
+            String stage,
+            String playerId,
+            String playerName,
+            String action,
+            int amount,
+            int potAfter,
+            int streetBetAfter,
+            long timestamp
+    ) implements OutboundMessage {}
+
+    /**
+     * A single winner slice inside a {@link HandWinEvent}.
+     *
+     * @param playerId         UUID of the winning player
+     * @param playerName       display name
+     * @param amount           chips won from this slice
+     * @param handDescription  hand rank label (e.g. "FULL_HOUSE", "A-2-3-4-7");
+     *                         empty string on fold wins
+     * @param half             {@code "HIGH"} / {@code "LOW"} for Hi-Lo split pots,
+     *                         {@code "POT"} for high-only games, {@code "FOLD"}
+     *                         when everyone else folded
+     */
+    record WinEntry(
+            String playerId,
+            String playerName,
+            int amount,
+            String handDescription,
+            String half
+    ) {}
+
+    /**
+     * Broadcast at hand end alongside HAND_RESULT. Drives the action-log
+     * "X wins N" entries for each winner slice.
+     *
+     * @param handNumber 1-based hand number within the room
+     * @param winners    one entry per winner slice; for Hi-Lo split pots a
+     *                   scooping player appears twice (once per half)
+     * @param timestamp  epoch ms when the hand resolved
+     */
+    record HandWinEvent(
+            int handNumber,
+            List<WinEntry> winners,
+            long timestamp
+    ) implements OutboundMessage {}
 }
