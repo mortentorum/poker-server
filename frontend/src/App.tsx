@@ -248,21 +248,15 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
     selectVariant,
   } = useWebSocket(roomId);
 
-  // Track unread chat count when chat is hidden
-  const prevChatLen = useRef(chatMessages.length);
-  const [unreadChat, setUnreadChat] = useState(0);
-
+  // Unread chat count — number of messages received since chat was last open.
+  // Tracked by remembering chatMessages.length at the moment chat was open;
+  // unread is just (current - lastSeen) when chat is closed.
+  const lastSeenChatLen = useRef(chatMessages.length);
   useEffect(() => {
-    if (chatMessages.length > prevChatLen.current && !showChat) {
-      setUnreadChat(u => u + (chatMessages.length - prevChatLen.current));
-    }
-    prevChatLen.current = chatMessages.length;
-  }, [chatMessages.length, showChat]);
+    if (showChat) lastSeenChatLen.current = chatMessages.length;
+  }, [showChat, chatMessages.length]);
 
-  // Clear unread count when chat is opened
-  useEffect(() => {
-    if (showChat) setUnreadChat(0);
-  }, [showChat]);
+  const unreadChat = showChat ? 0 : Math.max(0, chatMessages.length - lastSeenChatLen.current);
 
   const displayName    = roomName !== roomId ? roomName : initialRoomName;
   const handInProgress = gameState !== null &&
@@ -307,9 +301,9 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
           </button>
           {/* Chat toggle with unread badge */}
           <button
-            className={`game-header__panel-btn ${showChat ? 'game-header__panel-btn--active' : ''}`}
+            className={`game-header__panel-btn ${showChat ? 'game-header__panel-btn--active' : ''} ${unreadChat > 0 && !showChat ? 'game-header__panel-btn--unread' : ''}`}
             onClick={() => openPanel('chat')}
-            title="Chat"
+            title={unreadChat > 0 ? `Chat — ${unreadChat} new` : 'Chat'}
             aria-label="Toggle chat"
           >
             💬
@@ -466,7 +460,7 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
                   <button
                     role="tab"
                     aria-selected={showChat}
-                    className={`sidebar-tab ${showChat ? 'sidebar-tab--active' : ''}`}
+                    className={`sidebar-tab ${showChat ? 'sidebar-tab--active' : ''} ${unreadChat > 0 && !showChat ? 'sidebar-tab--unread' : ''}`}
                     onClick={() => openPanel('chat')}
                   >
                     Chat
@@ -565,9 +559,9 @@ function GameScreen({ roomId, initialRoomName, onLeave }: GameScreenProps) {
             )}
             {!showChat && (
               <button
-                className="sidebar-stub"
+                className={`sidebar-stub ${unreadChat > 0 ? 'sidebar-stub--unread' : ''}`}
                 onClick={() => setShowChat(true)}
-                title="Show chat"
+                title={unreadChat > 0 ? `Show chat — ${unreadChat} new` : 'Show chat'}
               >
                 Chat ▼
                 {unreadChat > 0 && (
