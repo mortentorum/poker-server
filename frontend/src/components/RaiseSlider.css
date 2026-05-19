@@ -226,15 +226,34 @@
 }
 
 @media (max-width: 480px) {
-  .raise-slider__amount-input {
-    font-size: 1.4rem;
+  .raise-slider {
+    padding: 6px var(--sp-2);
+    gap: 4px;
   }
 
+  .raise-slider__amount-input {
+    font-size: 1.3rem;
+    padding: 0 0 2px;
+  }
+
+  /* Keep all four presets on a single row — wrapping was the main culprit
+     pushing the confirm button off the bottom of the screen. */
   .raise-slider__presets {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    gap: 4px;
   }
 
   .raise-slider__presets button {
-    flex: 1 0 28%;
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 4px 2px;
+    font-size: 0.66rem;
+    letter-spacing: 0;
+  }
+
+  .raise-slider__cancel,
+  .raise-slider__confirm {
+    padding: 8px 10px;
+    font-size: 0.82rem;
   }
 }

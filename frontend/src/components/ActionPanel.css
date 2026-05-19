@@ -6,13 +6,17 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  flex-wrap: wrap;
+  /* No flex-wrap: with column direction a constrained height would wrap the
+     Cancel/Confirm row into a second (off-screen) column. Grow taller instead. */
+  flex-wrap: nowrap;
   gap: var(--sp-2);
   padding: var(--sp-3) var(--sp-4);
   /* Fixed height so the table never reflows when the turn changes.
      Raise-slider mode opts out below. */
   height: 80px;
   min-height: 80px;
+  /* CRITICAL: never let a tall slider get squeezed off-screen by the felt. */
+  flex-shrink: 0;
 
   background:
     linear-gradient(180deg, rgba(10, 24, 15, 0.86) 0%, rgba(6, 16, 10, 0.94) 100%);
@@ -274,10 +278,14 @@
 /* ── Mobile: tighten + shrink ────────────────────────────────────────────── */
 
 @media (max-width: 768px) {
-  .action-panel {
-    padding: var(--sp-2) var(--sp-3);
+  /* Scoped so it never clobbers .action-panel--slider's height:auto. */
+  .action-panel:not(.action-panel--slider) {
     height: 72px;
     min-height: 72px;
+  }
+
+  .action-panel {
+    padding: var(--sp-2) var(--sp-3);
     gap: var(--sp-2);
   }
 
@@ -304,10 +312,13 @@
 
 /* Very-narrow phones — collapse padding, drop ellipsis-prone amount */
 @media (max-width: 480px) {
-  .action-panel {
-    padding: var(--sp-2);
+  .action-panel:not(.action-panel--slider) {
     height: 68px;
     min-height: 68px;
+  }
+
+  .action-panel {
+    padding: var(--sp-2);
   }
 
   .action-btn {

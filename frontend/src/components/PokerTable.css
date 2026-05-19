@@ -16,7 +16,10 @@
   flex: 1;
   position: relative;
   margin: var(--sp-5);
-  min-height: 380px;
+  /* flex:1 already claims all leftover space. A hard min-height here would
+     fight the action panel (esp. the raise slider) on short/narrow windows
+     and push the confirm button past the clipped container edge. */
+  min-height: 0;
   overflow: hidden;
 
   /*
@@ -72,7 +75,9 @@
 @media (max-width: 768px) {
   .table-felt {
     margin: var(--sp-3);
-    min-height: 320px;
+    /* Let flex:1 handle the size — don't force a min-height that would
+       push the action panel (especially the raise slider) off-screen. */
+    min-height: 0;
     border-radius: 120px;
     box-shadow:
       inset 0 0 0 2px var(--brass-deep),
@@ -92,7 +97,7 @@
 @media (max-width: 480px) {
   .table-felt {
     margin: var(--sp-2);
-    min-height: 280px;
+    min-height: 0;
     border-radius: 90px;
     box-shadow:
       inset 0 0 0 2px var(--brass-deep),
