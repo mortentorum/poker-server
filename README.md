@@ -1,8 +1,16 @@
 # Poker Server
 
-Online multiplayer poker platform — cash game style with configurable blinds and starting chips.
+Online multiplayer poker for small, private groups, with configurable blinds,
+starting chips, persistent rooms, invite-based accounts, guest access, chat and
+scoreboards.
 
-Supported variants: Texas Hold'em (no-limit), Omaha / Omaha 5 / Omaha 6 (pot-limit), Omaha Hi-Lo / Omaha 5 Hi-Lo / Omaha 6 Hi-Lo (pot-limit, hi-lo split) / Star
+Supported variants:
+
+- Texas Hold'em (no-limit)
+- Omaha, Omaha 5 and Omaha 6 (pot-limit)
+- Omaha Hi-Lo, Omaha 5 Hi-Lo and Omaha 6 Hi-Lo (pot-limit)
+- Star (pot-limit)
+- Dealer's Choice using the variants above
 
 ---
 
@@ -10,10 +18,10 @@ Supported variants: Texas Hold'em (no-limit), Omaha / Omaha 5 / Omaha 6 (pot-lim
 
 | Layer | Technology |
 |-------|-----------|
-| Backend | Java 25 LTS, Quarkus (WebSockets Next, REST Jackson, Hibernate ORM Panache, Security JPA, Flyway), Maven |
-| Frontend | React 18+, TypeScript, Vite |
+| Backend | Java 25 LTS, Quarkus (WebSockets Next, REST Jackson, Hibernate ORM Panache, Security, Flyway), Maven |
+| Frontend | React 18, TypeScript, Vite |
 | Testing | JUnit 5 + AssertJ |
-| Database | SQLite (dev/test), Aurora PostgreSQL (prod) |
+| Database | SQLite with Flyway migrations |
 
 ---
 
@@ -25,11 +33,20 @@ Two terminals required.
 
 ### Terminal 1 — backend
 
+On the first run, set a unique initial admin password (minimum 12 characters):
+
 ```bash
-./mvnw quarkus:dev
+POKER_ADMIN_PASSWORD='replace-with-a-unique-password' ./mvnw quarkus:dev
 ```
 
 Quarkus starts on **http://localhost:8080** with live reload.
+
+This creates the initial account with username `admin`. The password is only
+used while that account is created and is stored as a BCrypt hash. Later starts
+of the same database do not require the variable.
+
+For deployments, provide `POKER_ADMIN_PASSWORD` through the platform's secret
+management rather than committing it to a configuration file or image.
 
 ### Terminal 2 — frontend
 
@@ -51,7 +68,7 @@ Open http://localhost:5173. Use different browsers to test multiple players.
 # Backend
 ./mvnw clean compile
 ./mvnw test
-mvn package -Dquarkus.package.jar.type=uber-jar   # full jar for deployment
+./mvnw package -Dquarkus.package.jar.type=uber-jar
 
 # Frontend
 cd frontend && npm run build
@@ -59,6 +76,21 @@ cd frontend && npm run build
 # Database reset (dev)
 # Delete poker-dev.db and restart Quarkus
 ```
+
+---
+
+## Database and Deployment
+
+SQLite is the configured database in development, tests and production. The
+database file is ignored by Git; deploy it on persistent storage and back it up
+separately from the application. A single application instance is the intended
+deployment model for the current SQLite and in-memory session design.
+
+The project includes the PostgreSQL JDBC driver and commented configuration
+placeholders in `application.properties`, but PostgreSQL/Aurora is not currently
+an out-of-the-box deployment target. Switching requires datasource configuration
+and a review of the Flyway schema, particularly SQLite's integer representation
+of booleans, followed by integration testing against PostgreSQL.
 
 ---
 
@@ -79,8 +111,9 @@ poker-server/
 │       ├── ws/          → PokerWebSocket, InboundMessage, OutboundMessage
 │       ├── rest/        → LobbyResource, AuthResource, AdminResource,
 │       │                  ScoreboardResource
-│       ├── room/        → GameRoom, RoomManager
-│       ├── auth/        → CustomIdentityProvider
+│       ├── room/        → GameRoom, RoomManager, DealerRotation
+│       ├── auth/        → DataSeeder, PokerAuthMechanism, SessionStore
+│       ├── service/     → Room and game persistence
 │       ├── model/       → PlayerAccount, InviteCode, GameRecord,
 │       │                  PlayerGameResult, HandHistory
 │       └── repo/        → PlayerAccountRepository, InviteCodeRepository,
@@ -109,15 +142,22 @@ poker-server/
 |--------|------|-------------|------|
 | POST | `/api/auth/login` | Login | — |
 | POST | `/api/auth/register` | Register with invite code | — |
+| POST | `/api/auth/guest` | Start a guest session | — |
 | POST | `/api/auth/logout` | End session | — |
 | GET | `/api/auth/me` | Current user info | — |
-| POST | `/api/lobby/create` | Create room (with variant) | PLAYER |
-| GET | `/api/lobby/rooms` | List active rooms | PLAYER |
+| POST | `/api/auth/change-password` | Change own password | Authenticated |
+| POST | `/api/lobby/create` | Create room (with variant) | PLAYER/ADMIN |
+| GET | `/api/lobby/rooms` | List active rooms | Authenticated |
+| GET | `/api/lobby/rooms/{roomId}` | Get room details | Authenticated |
+| DELETE | `/api/lobby/rooms/{roomId}` | Delete an empty room | ADMIN |
 | POST | `/api/admin/invite-codes/generate` | Generate invite codes | ADMIN |
 | GET | `/api/admin/invite-codes` | List invite codes | ADMIN |
+| DELETE | `/api/admin/invite-codes/{codeId}` | Delete an unused invite code | ADMIN |
 | GET | `/api/admin/players` | List players | ADMIN |
-| GET | `/api/scoreboard` | Leaderboard | PLAYER |
-| GET | `/api/scoreboard/games` | Game history | PLAYER |
+| POST | `/api/admin/players/{id}/reset-password` | Reset a player's password | ADMIN |
+| GET | `/api/scoreboard` | Leaderboard | Authenticated |
+| GET | `/api/scoreboard/games` | Game history | Authenticated |
+| GET | `/api/scoreboard/games/{gameId}/hands` | Hand history | Authenticated |
 
 ---
 
@@ -133,6 +173,10 @@ JSON over WebSocket at `/ws/game/{roomId}`. Identity from session cookie.
 { "type": "ACTION", "action": "CALL" }
 { "type": "ACTION", "action": "RAISE", "amount": 40 }
 { "type": "ACTION", "action": "ALL_IN" }
+{ "type": "REBUY" }
+{ "type": "ASSIGN_HOST", "targetPlayerId": "uuid…" }
+{ "type": "CHAT", "text": "Nice hand!" }
+{ "type": "SELECT_VARIANT", "variantKey": "OMAHA" }
 ```
 
 **Server → client**
@@ -147,3 +191,4 @@ JSON over WebSocket at `/ws/game/{roomId}`. Identity from session cookie.
 Notes:
 - `GAME_STATE` includes `raiseBounds` (min/max) when RAISE is a valid action.
 - `HAND_RESULT` includes both `highWinners` and `lowWinners` (Hi-Lo games; `lowWinners` is empty for high-only).
+- Dealer's Choice asks the current dealer to select a variant before the next hand; Texas Hold'em is used when the selection timer expires.
